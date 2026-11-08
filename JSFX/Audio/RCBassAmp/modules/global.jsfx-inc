@@ -1,0 +1,29 @@
+// Input/output gains and master dry/wet smoothing.
+@init
+function rca_global_targets() (
+  rca_input_target = exp(p_input_db * log(10) / 20);
+  rca_output_target = exp(p_output_db * log(10) / 20);
+  rca_mix_target = p_master_mix * 0.01;
+);
+
+function rca_update_rate() (
+  rca_smoothing_rate != srate ? (
+    rca_smoothing_rate = srate;
+    // 10 ms one-pole time constant in linear gain / linear mix space.
+    rca_smoothing_step = 1 - exp(-1 / (0.010 * max(1, srate)));
+  );
+);
+
+function rca_global_smooth() (
+  // Seed from RESTORED current parameters on first audio, not from defaults.
+  // Only internal smoothing state is initialized; slider values are never reset.
+  !rca_smoothing_ready ? (
+    rca_input_gain = rca_input_target;
+    rca_output_gain = rca_output_target;
+    rca_mix = rca_mix_target;
+    rca_smoothing_ready = 1;
+  );
+  rca_input_gain += rca_smoothing_step * (rca_input_target - rca_input_gain);
+  rca_output_gain += rca_smoothing_step * (rca_output_target - rca_output_gain);
+  rca_mix += rca_smoothing_step * (rca_mix_target - rca_mix);
+);

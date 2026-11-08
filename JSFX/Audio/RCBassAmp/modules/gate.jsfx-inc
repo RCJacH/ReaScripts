@@ -1,0 +1,76 @@
+// One settled gate engine; outgoing/incoming engines run only during transitions.
+@init
+function rca_gate_reset() instance(ready bypass) (ready=0;bypass.rca_bypass_reset(););
+function rca_gate_prepare_active(enabled)
+instance(ready configured_rate selected amount amount_target amount_step amount_left
+         w0 w1 w2 d0 d1 d2 algorithm_left algorithm_warm standard gatelope softgate)
+local(rate samples algorithm target t0 t1 t2) (
+  rate=max(1,srate);samples=max(1,floor(0.010*rate+0.5));
+  algorithm=min(2,max(0,floor(p_gate_algorithm+0.5)));
+  target=(enabled>=0.5)*min(1,max(0,p_gate_mix*0.01));
+  !ready || configured_rate!=rate ? (
+    configured_rate=rate;
+    standard.rca_standard_gate_reset();gatelope.rca_gatelope_reset();softgate.rca_softgate_reset();
+    selected=algorithm;amount=amount_target=target;amount_step=amount_left=0;
+    w0=algorithm==0;w1=algorithm==1;w2=algorithm==2;
+    d0=d1=d2=algorithm_left=algorithm_warm=0;ready=1;
+  );
+  algorithm!=selected ? (
+    // An engine with no contribution has stale history: reset and warm it
+    // while retaining the current blend, then crossfade over 10 ms.
+    t0=algorithm==0;t1=algorithm==1;t2=algorithm==2;
+    algorithm_warm=(t0*w0+t1*w1+t2*w2)<=0 ? max(1,floor(rate*0.04)) : 0;
+    algorithm_warm>0 ? (
+      algorithm==0 ? standard.rca_standard_gate_reset()
+      : algorithm==1 ? gatelope.rca_gatelope_reset() : softgate.rca_softgate_reset();
+    );
+    selected=algorithm;d0=(t0-w0)/samples;d1=(t1-w1)/samples;d2=(t2-w2)/samples;
+    algorithm_left=samples;
+  );
+  w0>0 || selected==0 ? standard.rca_standard_gate_prepare(p_gate_threshold_db,p_gate_attack_ms,
+    p_gate_hold_ms,p_gate_release_ms,p_gate_hysteresis_db,p_gate_range_db,
+    p_gate_detector_hpf_enable,p_gate_detector_hpf_hz,rate);
+  w1>0 || selected==1 ? gatelope.rca_gatelope_prepare(p_gate_threshold_db,p_gatelope_treble_sustain,
+    p_gatelope_bass_sustain,p_gatelope_attack_speed,rate);
+  w2>0 || selected==2 ? softgate.rca_softgate_prepare(p_gate_threshold_db,p_softgate_darken*0.01,
+    p_softgate_silence*0.01,rate);
+  abs(target-amount_target)>0.000000000001 ? (
+    amount_target=target;amount_step=(target-amount)/samples;amount_left=samples;
+  );
+);
+function rca_gate_prepare() instance(ready bypass) (
+  bypass.level=min(1,max(0,p_gate_mix*0.01));
+  bypass.rca_bypass_prepare(p_gate_enable>=0.5 && bypass.level>0,srate);
+  bypass.initial || bypass.waking ? ready=0;
+  bypass.active || bypass.initial ? this.rca_gate_prepare_active(bypass.audible);
+);
+function rca_gate_process_active(in_l in_r)
+instance(out_l out_r selected amount amount_target amount_step amount_left
+         w0 w1 w2 d0 d1 d2 algorithm_left algorithm_warm standard gatelope softgate)
+local(processed_l processed_r) (
+  w0>0 || selected==0 ? standard.rca_standard_gate_process(in_l,in_r);
+  w1>0 || selected==1 ? gatelope.rca_gatelope_process(in_l,in_r);
+  w2>0 || selected==2 ? softgate.rca_softgate_process(in_l,in_r);
+  amount_left>0 ? (
+    amount+=amount_step;amount_left-=1;amount_left<=0 ? amount=amount_target;
+  );
+  algorithm_warm>0 ? algorithm_warm-=1 : algorithm_left>0 ? (
+    w0+=d0;w1+=d1;w2+=d2;algorithm_left-=1;
+    algorithm_left<=0 ? (w0=selected==0;w1=selected==1;w2=selected==2;);
+  );
+  amount<=0 ? (out_l=in_l;out_r=in_r;) : (
+    processed_l=w0*standard.out_l+w1*gatelope.out_l+w2*softgate.out_l;
+    processed_r=w0*standard.out_r+w1*gatelope.out_r+w2*softgate.out_r;
+    amount>=1 ? (out_l=processed_l;out_r=processed_r;)
+    : (out_l=in_l+amount*(processed_l-in_l);out_r=in_r+amount*(processed_r-in_r););
+  );
+);
+function rca_gate_process(in_l in_r) instance(bypass amount amount_target amount_step amount_left out_l out_r) (
+  bypass.active ? (
+    this.rca_gate_process_active(in_l,in_r);bypass.rca_bypass_tick(amount);
+    bypass.warmed ? (
+      amount_target=bypass.level;amount_left=max(1,floor(bypass.configured_rate*0.01+0.5));
+      amount_step=(amount_target-amount)/amount_left;
+    );
+  ) : (out_l=in_l;out_r=in_r;);
+);

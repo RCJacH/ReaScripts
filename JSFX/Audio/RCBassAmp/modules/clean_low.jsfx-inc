@@ -1,0 +1,49 @@
+// Complementary stereo split around Preamp + Power Amp; rejoin before Post-EQ.
+@init
+function rca_clean_low_reset() instance(ready) (ready=0;);
+function rca_clean_low_prepare()
+instance(ready configured_rate wet sleeping wake_remaining pending_enable
+         low high z1_l z2_l z1_r z2_r)
+local(rate immediate waking seed) (
+  !ready || configured_rate!=max(1,srate) || !sleeping || p_clean_low_enable>=0.5 ? (
+  rate=max(1,srate);immediate=!ready || configured_rate!=rate;
+  waking=!immediate && sleeping && p_clean_low_enable>=0.5;
+  seed=immediate || waking || sleeping;
+  this.rca_acoustic_enable(p_clean_low_enable,rate,immediate,waking);
+  this.rca_split_prepare(rate,seed);
+  low.rca_comp_gain_set(min(12,max(-18,p_clean_low_low_db)),rate,seed);
+  high.rca_comp_gain_set(min(12,max(-18,p_clean_low_high_db)),rate,seed);
+  seed ? z1_l=z2_l=z1_r=z2_r=0;
+  configured_rate=rate;ready=1;
+  );
+);
+function rca_clean_low_begin(in_l in_r)
+instance(ready configured_rate wet sleeping wake_remaining pending_enable
+         alpha1 alpha2 low high z1_l z2_l z1_r z2_r
+         clean_l clean_r high_gain out_l out_r)
+local(a1 a2 v lp1_l lp2_l lp1_r lp2_r split_l split_r w l h) (
+  clean_l=clean_r=0;high_gain=1;out_l=in_l;out_r=in_r;
+  wet.value>0 || wet.target>0 || wake_remaining>0 ? (
+    sleeping=0;a1=alpha1.rca_comp_ramp();a2=alpha2.rca_comp_ramp();
+    v=(in_l-z1_l)*a1;lp1_l=z1_l+v;z1_l=lp1_l+v;
+    v=(in_l-z2_l)*a2;lp2_l=z2_l+v;z2_l=lp2_l+v;
+    v=(in_r-z1_r)*a1;lp1_r=z1_r+v;z1_r=lp1_r+v;
+    v=(in_r-z2_r)*a2;lp2_r=z2_r+v;z2_r=lp2_r+v;
+    abs(z1_l)<0.000000000000000000000000000001 ? z1_l=0;abs(z2_l)<0.000000000000000000000000000001 ? z2_l=0;
+    abs(z1_r)<0.000000000000000000000000000001 ? z1_r=0;abs(z2_r)<0.000000000000000000000000000001 ? z2_r=0;
+    split_l=(lp1_l+lp2_l)*0.5;split_r=(lp1_r+lp2_r)*0.5;
+    wake_remaining>0 ? (
+      wake_remaining-=1;
+      wake_remaining<=0 ? wet.rca_comp_ramp_set(pending_enable,configured_rate,0);
+    );
+    w=wet.rca_comp_ramp();l=low.rca_comp_ramp();h=high.rca_comp_ramp();
+    // Fade the split at the amp input; keep the matching clean contribution.
+    out_l=in_l-w*split_l;out_r=in_r-w*split_r;
+    clean_l=w*l*split_l;clean_r=w*l*split_r;high_gain=1+w*(h-1);
+    w<=0 && !pending_enable ? sleeping=1;
+  ) : sleeping=1;
+);
+function rca_clean_low_end(in_l in_r)
+instance(clean_l clean_r high_gain out_l out_r) (
+  out_l=in_l*high_gain+clean_l;out_r=in_r*high_gain+clean_r;
+);

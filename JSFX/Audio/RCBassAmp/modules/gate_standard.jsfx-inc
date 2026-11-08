@@ -1,0 +1,57 @@
+// Conventional zero-lookahead, stereo-linked amplitude gate.
+// Attack/release are one-pole time constants in linear gain (63.2% per time).
+// The optional 6 dB/oct HPF runs in the detector only, never the audio path.
+@init
+function rca_standard_gate_reset()
+instance(initialized gate_open hold_left gain detector) (
+  initialized = 0; gate_open = 0; hold_left = 0;
+  detector.rca_input_filter_reset();
+);
+
+function rca_standard_gate_prepare(threshold_db attack_ms hold_ms release_ms
+                                  hysteresis_db range_db detector_enabled detector_hz rate)
+instance(initialized opening closing attack release hold_samples floor_gain
+         gate_open hold_left gain detector saved_rate saved_threshold saved_attack saved_hold
+         saved_release saved_hysteresis saved_range) local(actual_rate) (
+  actual_rate = max(1, rate);
+  !initialized || actual_rate!=saved_rate || abs(threshold_db-saved_threshold)>0
+    || abs(attack_ms-saved_attack)>0 || abs(hold_ms-saved_hold)>0
+    || abs(release_ms-saved_release)>0 || abs(hysteresis_db-saved_hysteresis)>0
+    || abs(range_db-saved_range)>0 ? (
+    opening = exp(min(0, max(-80, threshold_db)) * log(10) / 20);
+    closing = opening * exp(-min(18, max(0, hysteresis_db)) * log(10) / 20);
+    attack = exp(-1 / (0.001 * max(0.1, attack_ms) * actual_rate));
+    release = exp(-1 / (0.001 * max(10, release_ms) * actual_rate));
+    hold_samples = floor(max(0, hold_ms) * 0.001 * actual_rate + 0.5);
+    floor_gain = exp(min(0, max(-96, range_db)) * log(10) / 20);
+    saved_rate=actual_rate;saved_threshold=threshold_db;saved_attack=attack_ms;saved_hold=hold_ms;
+    saved_release=release_ms;saved_hysteresis=hysteresis_db;saved_range=range_db;
+  );
+  !initialized ? (
+    gain = floor_gain; gate_open = 0; hold_left = 0;
+    initialized = 1;
+  );
+  // The detector must still advance its bypass/bank transitions each block.
+  detector.rca_input_filter_prepare(detector_hz, 0, detector_enabled, 1, actual_rate);
+);
+
+function rca_standard_gate_process(in_l in_r)
+instance(opening closing attack release hold_samples floor_gain gate_open hold_left
+         gain detector out_l out_r) local(level target coefficient) (
+  detector.rca_input_filter_process(in_l, in_r);
+  level = max(abs(detector.out_l), abs(detector.out_r));
+  gate_open ? (
+    level >= closing ? hold_left = hold_samples : (
+      hold_left > 0 ? hold_left -= 1 : gate_open = 0;
+    );
+  ) : level >= opening ? (
+    gate_open = 1;
+    hold_left = hold_samples;
+  );
+  target = gate_open ? 1 : floor_gain;
+  coefficient = target > gain ? attack : release;
+  gain = target + coefficient * (gain - target);
+  abs(gain - target) < 0.000000000000001 ? gain = target;
+  out_l = in_l * gain;
+  out_r = in_r * gain;
+);

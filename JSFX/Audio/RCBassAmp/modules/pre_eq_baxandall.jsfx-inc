@@ -1,0 +1,25 @@
+// Baxandall2 - Copyright (c) 2016 airwindows, MIT. See THIRD_PARTY_LICENSES.md.
+// Original gain/frequency interaction and alternating histories; no noise/dither.
+@init
+function rca_eq_bax_prepare(bass treble rate)
+instance(ta tb ba bb bass_gain treble_gain flip) local(tf bf) (
+  treble_gain=10^(treble/20);bass_gain=10^(bass/20);
+  tf=min(0.45,4410*treble_gain/rate)*rate;
+  bf=min(0.45,8820*10^(-bass/20)/rate)*rate;
+  ta.rca_eq_lowpass(tf,0.4,rate);tb.rca_eq_lowpass(tf,0.4,rate);
+  ba.rca_eq_lowpass(bf,0.2,rate);bb.rca_eq_lowpass(bf,0.2,rate);
+  flip=0;
+);
+function rca_eq_bax_process(in_l in_r)
+instance(ta tb ba bb bass_gain treble_gain flip out_l out_r) local(tl tr bl br) (
+  flip ? (
+    ta.rca_eq_biquad_process(in_l,in_r);tl=in_l-ta.out_l;tr=in_r-ta.out_r;
+    ba.rca_eq_biquad_process(in_l,in_r);bl=ba.out_l;br=ba.out_r;
+  ) : (
+    tb.rca_eq_biquad_process(in_l,in_r);tl=in_l-tb.out_l;tr=in_r-tb.out_r;
+    bb.rca_eq_biquad_process(in_l,in_r);bl=bb.out_l;br=bb.out_r;
+  );
+  flip=!flip;
+  tl*=treble_gain;tr*=treble_gain;bl*=bass_gain;br*=bass_gain;
+  out_l=bl+tl;out_r=br+tr;
+);

@@ -1,0 +1,105 @@
+// PearEQ, Copyright (c) airwindows. MIT; see THIRD_PARTY_LICENSES.md.
+// Native nine-pass Pear filtering/reconstruction, scalar independent stereo states.
+// Reference: Airwindows 7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a.
+// Host denormal noise and output dither omitted; no audio saturation is added.
+@init
+function rca_post_pear_section_reset() instance(prev_l slew_l prev_r slew_r) (
+  prev_l=slew_l=prev_r=slew_r=0;
+);
+function rca_post_pear_section_prepare(coefficient) instance(frequency half_frequency complement) (
+  frequency=coefficient;half_frequency=coefficient*0.5;complement=1-coefficient;
+  this.rca_post_pear_section_reset();
+);
+function rca_post_pear_pass_prepare(ca cb cc cd ce la lb lc ld le lf)
+instance(a b c d e ga gb gc gd ge gf) (
+  a.rca_post_pear_section_prepare(ca);b.rca_post_pear_section_prepare(cb);
+  c.rca_post_pear_section_prepare(cc);d.rca_post_pear_section_prepare(cd);e.rca_post_pear_section_prepare(ce);
+  ga=la;gb=lb;gc=lc;gd=ld;ge=le;gf=lf;
+);
+function rca_post_pear_pass(in_l in_r)
+instance(a b c d e ga gb gc gd ge gf out_l out_r) local(slew) (
+  // Inlined Pear section A: retain native arithmetic and histories.
+  slew=((in_l-a.prev_l)+a.slew_l)*a.half_frequency;
+  a.prev_l=a.out_l=(a.frequency*in_l)+(a.complement*(a.prev_l+a.slew_l));a.slew_l=slew;
+  slew=((in_r-a.prev_r)+a.slew_r)*a.half_frequency;
+  a.prev_r=a.out_r=(a.frequency*in_r)+(a.complement*(a.prev_r+a.slew_r));a.slew_r=slew;
+  abs(a.prev_l)<0.000000000000000000000000000001 ? a.prev_l=0;
+  abs(a.slew_l)<0.000000000000000000000000000001 ? a.slew_l=0;
+  abs(a.prev_r)<0.000000000000000000000000000001 ? a.prev_r=0;
+  abs(a.slew_r)<0.000000000000000000000000000001 ? a.slew_r=0;
+  // Inlined Pear section B: retain native arithmetic and histories.
+  slew=((a.out_l-b.prev_l)+b.slew_l)*b.half_frequency;
+  b.prev_l=b.out_l=(b.frequency*a.out_l)+(b.complement*(b.prev_l+b.slew_l));b.slew_l=slew;
+  slew=((a.out_r-b.prev_r)+b.slew_r)*b.half_frequency;
+  b.prev_r=b.out_r=(b.frequency*a.out_r)+(b.complement*(b.prev_r+b.slew_r));b.slew_r=slew;
+  abs(b.prev_l)<0.000000000000000000000000000001 ? b.prev_l=0;
+  abs(b.slew_l)<0.000000000000000000000000000001 ? b.slew_l=0;
+  abs(b.prev_r)<0.000000000000000000000000000001 ? b.prev_r=0;
+  abs(b.slew_r)<0.000000000000000000000000000001 ? b.slew_r=0;
+  // Inlined Pear section C: retain native arithmetic and histories.
+  slew=((b.out_l-c.prev_l)+c.slew_l)*c.half_frequency;
+  c.prev_l=c.out_l=(c.frequency*b.out_l)+(c.complement*(c.prev_l+c.slew_l));c.slew_l=slew;
+  slew=((b.out_r-c.prev_r)+c.slew_r)*c.half_frequency;
+  c.prev_r=c.out_r=(c.frequency*b.out_r)+(c.complement*(c.prev_r+c.slew_r));c.slew_r=slew;
+  abs(c.prev_l)<0.000000000000000000000000000001 ? c.prev_l=0;
+  abs(c.slew_l)<0.000000000000000000000000000001 ? c.slew_l=0;
+  abs(c.prev_r)<0.000000000000000000000000000001 ? c.prev_r=0;
+  abs(c.slew_r)<0.000000000000000000000000000001 ? c.slew_r=0;
+  // Inlined Pear section D: retain native arithmetic and histories.
+  slew=((c.out_l-d.prev_l)+d.slew_l)*d.half_frequency;
+  d.prev_l=d.out_l=(d.frequency*c.out_l)+(d.complement*(d.prev_l+d.slew_l));d.slew_l=slew;
+  slew=((c.out_r-d.prev_r)+d.slew_r)*d.half_frequency;
+  d.prev_r=d.out_r=(d.frequency*c.out_r)+(d.complement*(d.prev_r+d.slew_r));d.slew_r=slew;
+  abs(d.prev_l)<0.000000000000000000000000000001 ? d.prev_l=0;
+  abs(d.slew_l)<0.000000000000000000000000000001 ? d.slew_l=0;
+  abs(d.prev_r)<0.000000000000000000000000000001 ? d.prev_r=0;
+  abs(d.slew_r)<0.000000000000000000000000000001 ? d.slew_r=0;
+  // Inlined Pear section E: retain native arithmetic and histories.
+  slew=((d.out_l-e.prev_l)+e.slew_l)*e.half_frequency;
+  e.prev_l=e.out_l=(e.frequency*d.out_l)+(e.complement*(e.prev_l+e.slew_l));e.slew_l=slew;
+  slew=((d.out_r-e.prev_r)+e.slew_r)*e.half_frequency;
+  e.prev_r=e.out_r=(e.frequency*d.out_r)+(e.complement*(e.prev_r+e.slew_r));e.slew_r=slew;
+  abs(e.prev_l)<0.000000000000000000000000000001 ? e.prev_l=0;
+  abs(e.slew_l)<0.000000000000000000000000000001 ? e.slew_l=0;
+  abs(e.prev_r)<0.000000000000000000000000000001 ? e.prev_r=0;
+  abs(e.slew_r)<0.000000000000000000000000000001 ? e.slew_r=0;
+  out_l=(in_l-a.out_l)*ga;out_r=(in_r-a.out_r)*ga;
+  out_l+=(a.out_l-b.out_l)*gb;out_r+=(a.out_r-b.out_r)*gb;
+  out_l+=(b.out_l-c.out_l)*gc;out_r+=(b.out_r-c.out_r)*gc;
+  out_l+=(c.out_l-d.out_l)*gd;out_r+=(c.out_r-d.out_r)*gd;
+  out_l+=(d.out_l-e.out_l)*ge;out_r+=(d.out_r-e.out_r)*ge;
+  out_l+=e.out_l*gf;out_r+=e.out_r*gf;
+);
+// p(db)=10^(db/90)-0.5, then native sqrt(p+0.5). Nine equal gains give the stated dB.
+function rca_post_pear_level(db) (sqrt(10^(min(12,max(-12,db))/90)););
+function rca_post_pear_prepare(sub bass low_mid mid high_mid treble rate)
+instance(ca cb cc cd ce ga gb gc gd ge gf s1 s2 s3 s4 s5 s6 s7 s8 s9) local(scale factor) (
+  scale=max(1,rate)/44100;factor=sqrt(scale)+scale*0.5;
+  ca=0.564^(factor+0.85);cb=0.564^(factor+1.9);cc=0.564^(factor+4.1);
+  cd=0.564^(factor+6.2);ce=0.564^(factor+7.7);
+  ga=rca_post_pear_level(treble);gb=rca_post_pear_level(high_mid);
+  gc=rca_post_pear_level(mid);gd=rca_post_pear_level(low_mid);
+  ge=rca_post_pear_level(bass);gf=rca_post_pear_level(sub);
+  s1.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s2.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s3.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s4.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s5.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s6.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s7.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s8.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+  s9.rca_post_pear_pass_prepare(ca,cb,cc,cd,ce,ga,gb,gc,gd,ge,gf);
+);
+function rca_post_pear_process(in_l in_r)
+instance(ca cb cc cd ce ga gb gc gd ge gf s1 s2 s3 s4 s5 s6 s7 s8 s9 out_l out_r) (
+  s1.rca_post_pear_pass(in_l,in_r);
+  s2.rca_post_pear_pass(s1.out_l,s1.out_r);
+  s3.rca_post_pear_pass(s2.out_l,s2.out_r);
+  s4.rca_post_pear_pass(s3.out_l,s3.out_r);
+  s5.rca_post_pear_pass(s4.out_l,s4.out_r);
+  s6.rca_post_pear_pass(s5.out_l,s5.out_r);
+  s7.rca_post_pear_pass(s6.out_l,s6.out_r);
+  s8.rca_post_pear_pass(s7.out_l,s7.out_r);
+  s9.rca_post_pear_pass(s8.out_l,s8.out_r);
+  out_l=s9.out_l;out_r=s9.out_r;
+);

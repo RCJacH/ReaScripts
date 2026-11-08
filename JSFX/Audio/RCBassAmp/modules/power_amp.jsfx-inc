@@ -1,0 +1,128 @@
+// Original simplified output stages and shared voltage-sag model; not a circuit
+// simulation or a PowerSag2 port. Only finite ramps are shared with other modules.
+@init
+// Multiplicative 10 ms gain ramps: drive and its compensation cannot form the
+// temporary gain hump produced by independently interpolating linear gains.
+function rca_power_gain_set(next rate immediate) instance(value target step remaining ready) (
+  !ready || immediate ? (
+    value=target=next;step=1;remaining=0;ready=1;
+  ) : abs(next-target)>0 ? (
+    target=next;remaining=max(1,floor(rate*.01));step=(target/value)^(1/remaining);
+  );
+);
+function rca_power_gain() instance(value target step remaining) (
+  remaining>0 ? (value*=step;remaining-=1;remaining==0 ? value=target;);value;
+);
+function rca_power_tube(x headroom) local(a b) (
+  x/=headroom;a=0.35+x;b=0.35-x;
+  // Matched, oppositely driven devices: odd transfer, unit small-signal slope.
+  headroom*0.5946337140679546*(a/sqrt(1+a*a)-b/sqrt(1+b*b));
+);
+function rca_power_solid(x headroom) local(a v) (
+  a=abs(x);
+  a<=0.8*headroom ? x : (
+    v=(a/headroom-0.8)/0.2;
+    a=headroom*(0.8+0.2*v/sqrt(1+v*v));x<0 ? -a : a;
+  );
+);
+// Reference-sine calibration, 0.5 peak, relative to each topology at 0 dB Drive.
+// C1 interpolation in dB; no audio measurement or adaptive level normalization.
+function rca_power_comp_db(kind drive_db) local(index t a b) (
+  index=min(3,floor(drive_db/6));t=drive_db/6-index;t=t*t*(3-2*t);
+  kind==0 ? (
+    index==0 ? (a=0;b=-5.5167994359;)
+    : index==1 ? (a=-5.5167994359;b=-9.8084058066;)
+    : index==2 ? (a=-9.8084058066;b=-12.1882389061;)
+                 : (a=-12.1882389061;b=-13.269500779;);
+  ) : (
+    index==0 ? (a=0;b=-6;)
+    : index==1 ? (a=-6;b=-12;)
+    : index==2 ? (a=-12;b=-16.57677389;)
+                 : (a=-16.57677389;b=-17.74598852;);
+  );
+  a+t*(b-a);
+);
+// Only topology-dependent values: the signal-driven supply still runs each sample.
+function rca_power_topology_coeffs(k)
+instance(load_nominal sag_depth tone_coef tone_tube tone_solid) (
+  load_nominal=1.5+1.5*k;sag_depth=0.65-0.2*k;
+  tone_coef=tone_tube+k*(tone_solid-tone_tube);
+);
+function rca_power_amp_reset() instance(ready) (ready=0;);
+function rca_power_amp_prepare(enabled kind drive_db sag recovery_ms output_db rate)
+instance(ready configured_rate sleeping wet topology drive amount recovery gain tube_comp solid_comp
+         demand_step attack_step tone_tube tone_solid load1 load2 depletion supply tone_l tone_r
+         saved_drive_db saved_recovery_ms saved_output_db)
+local(initial seed g) (
+  !ready || configured_rate!=max(1,rate) || !sleeping || enabled>=0.5 ? (
+  rate=max(1,rate);kind=kind>=0.5;drive_db=min(24,max(0,drive_db));
+  initial=!ready || configured_rate!=rate;seed=initial || sleeping;
+  initial || (sleeping && enabled>=0.5) ? (
+    load1=load2=depletion=tone_l=tone_r=0;supply=1;
+  );
+  initial ? (
+    demand_step=1-exp(-1/(rate*0.02));attack_step=1-exp(-1/(rate*0.015));
+    g=tan($pi*min(12000,rate*0.45)/rate);tone_tube=g/(1+g);
+    g=tan($pi*min(18000,rate*0.45)/rate);tone_solid=g/(1+g);
+  );
+  wet.rca_comp_ramp_set(enabled>=0.5,rate,initial);
+  topology.rca_comp_ramp_set(kind,rate,seed);
+  seed ? this.rca_power_topology_coeffs(topology.value);
+  seed || abs(drive_db-saved_drive_db)>0 ? (
+    saved_drive_db=drive_db;
+    drive.rca_power_gain_set(10^(drive_db/20),rate,seed);
+    tube_comp.rca_power_gain_set(10^(rca_power_comp_db(0,drive_db)/20),rate,seed);
+    solid_comp.rca_power_gain_set(10^(rca_power_comp_db(1,drive_db)/20),rate,seed);
+  );
+  amount.rca_comp_ramp_set(min(1,max(0,sag)),rate,seed);
+  recovery_ms=min(1000,max(20,recovery_ms));output_db=min(12,max(-24,output_db));
+  seed || abs(recovery_ms-saved_recovery_ms)>0 ? (
+    saved_recovery_ms=recovery_ms;
+    recovery.rca_comp_ramp_set(1-exp(-1/(rate*recovery_ms*0.001)),rate,seed);
+  );
+  seed || abs(output_db-saved_output_db)>0 ? (
+    saved_output_db=output_db;gain.rca_power_gain_set(10^(output_db/20),rate,seed);
+  );
+  initial ? sleeping=enabled<0.5;
+  enabled>=0.5 ? sleeping=0;
+  configured_rate=rate;ready=1;
+  );
+);
+function rca_power_amp_process(in_l in_r)
+instance(sleeping wet topology drive amount recovery gain tube_comp solid_comp
+         demand_step attack_step load_nominal sag_depth tone_coef load1 load2 depletion supply tone_l tone_r out_l out_r)
+local(w k d s r g ct cs x y p nominal h v) (
+  w=wet.rca_comp_ramp();
+  w>0 ? (
+    k=topology.value;
+    topology.remaining>0 ? (k=topology.rca_comp_ramp();this.rca_power_topology_coeffs(k););
+    d=drive.rca_power_gain();s=amount.rca_comp_ramp();
+    r=recovery.rca_comp_ramp();g=gain.rca_power_gain();
+    ct=tube_comp.rca_power_gain();cs=solid_comp.rca_power_gain();x=in_l*d;y=in_r*d;
+    s>0 ? (
+      p=(x/load_nominal)^2+(y/load_nominal)^2;p*=0.5;p=p/(1+p);
+      load1+=demand_step*(p-load1);load2+=demand_step*(load1-load2);
+      depletion+=(load2>depletion ? attack_step : r)*(load2-depletion);
+      depletion=min(1,max(0,depletion));supply=1-s*sag_depth*depletion;
+    ) : (load1=load2=depletion=0;supply=1;);
+    k<=0 ? (
+      h=1.5*supply;x=rca_power_tube(x,h)*ct;y=rca_power_tube(y,h)*ct;
+    ) : k>=1 ? (
+      h=3*supply;x=rca_power_solid(x,h)*cs;y=rca_power_solid(y,h)*cs;
+    ) : (
+      h=1.5*supply;nominal=3*supply;
+      x=(1-k)*rca_power_tube(x,h)*ct+k*rca_power_solid(x,nominal)*cs;
+      y=(1-k)*rca_power_tube(y,h)*ct+k*rca_power_solid(y,nominal)*cs;
+    );
+    // One stable TPT pole/channel. Only its coefficient blends with topology.
+    v=(x-tone_l)*tone_coef;x=v+tone_l;tone_l=x+v;
+    v=(y-tone_r)*tone_coef;y=v+tone_r;tone_r=y+v;
+    abs(tone_l)<0.000000000000000000000000000001 ? tone_l=0;
+    abs(tone_r)<0.000000000000000000000000000001 ? tone_r=0;
+    out_l=in_l+w*(x*g-in_l);out_r=in_r+w*(y*g-in_r);
+  ) : (
+    // Cold bypass: no detector, nonlinear stages, filters or control-ramp work.
+    out_l=in_l;out_r=in_r;
+    !sleeping ? (load1=load2=depletion=tone_l=tone_r=0;supply=1;sleeping=1;);
+  );
+);

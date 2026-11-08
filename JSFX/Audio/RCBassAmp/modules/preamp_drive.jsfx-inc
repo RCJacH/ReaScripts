@@ -1,0 +1,64 @@
+// Final-stage extensions. Original/Sine bypasses every extension filter.
+@init
+function rca_preamp_soft(x) (x/sqrt(1+x*x););
+function rca_preamp_cubic(x) (x=min(1,max(-1,x));x*(1.5-0.5*x*x););
+function rca_preamp_dc_config(hz rate) instance(r x1 y1) (
+  r=exp(-2*$pi*hz/rate);x1=y1=0;
+);
+function rca_preamp_dc(x) instance(r x1 y1) local(y) (
+  y=x-x1+r*y1;x1=x;
+  abs(y)<0.000000000000000000000000000001 ? y=0;
+  y1=y;y;
+);
+function rca_preamp_drive_config(mode rate)
+instance(selected tone dc_l dc_r pre_l pre_r low_l low_r low_coef low_feed level_gain bias_ready level_ready) (
+  selected=mode;
+  tone.rca_eq_lowpass(min(mode==2?6500:4500,rate*0.45),0.7071067811865476,rate);
+  dc_l.rca_preamp_dc_config(5,rate);dc_r.rca_preamp_dc_config(5,rate);
+  pre_l.rca_preamp_dc_config(mode==3?15:20,rate);
+  pre_r.rca_preamp_dc_config(mode==3?15:20,rate);
+  low_l=low_r=0;low_coef=exp(-2*$pi*120/rate);low_feed=1-low_coef;bias_ready=level_ready=0;
+  level_gain.rca_comp_ramp_set(1,rate,1);
+);
+// Fixed parameter-only level curves; no signal/envelope analysis or output AGC.
+function rca_preamp_drive_level(drive_db rate immediate)
+instance(selected level_gain saved_drive_db level_ready) local(u t db) (
+  !level_ready || immediate || abs(drive_db-saved_drive_db)>0 ? (
+    u=min(2,max(0,drive_db/12));t=u>1 ? u-1 : u;t=t*t*(3-2*t);
+    db=selected==2 ? (u>1 ? 4.27+t*4 : t*4.27)
+       : selected==3 ? (u>1 ? 3.39+t*4.11 : t*3.39) : 0;
+    level_gain.rca_comp_ramp_set(10^(db/20),rate,immediate);
+    saved_drive_db=drive_db;level_ready=1;
+  );
+);
+function rca_preamp_drive_process(in_l in_r bias)
+instance(selected tone dc_l dc_r pre_l pre_r low_l low_r low_coef low_feed level_gain out_l out_r
+         bias_ready saved_bias bias_offset bias_norm)
+local(x y g) (
+  selected==0 ? (
+    out_l=rca_bd_sine(in_l);out_r=rca_bd_sine(in_r);
+  ) : selected==1 ? (
+    // Bias arrives smoothed. Reuse its nonlinear constants once it settles;
+    // during a manual edit retain the original sample-by-sample trajectory.
+    bias*=0.6;
+    !bias_ready || abs(bias-saved_bias)>0 ? (
+      saved_bias=bias;bias_offset=rca_preamp_soft(bias);bias_norm=(1+bias*bias)^1.5;bias_ready=1;
+    );
+    x=(rca_preamp_soft(in_l+bias)-bias_offset)*bias_norm;
+    y=(rca_preamp_soft(in_r+bias)-bias_offset)*bias_norm;
+    out_l=dc_l.rca_preamp_dc(x)*1.03;out_r=dc_r.rca_preamp_dc(y)*1.03;
+  ) : selected==2 ? (
+    x=rca_preamp_soft(pre_l.rca_preamp_dc(in_l)*2.5);
+    y=rca_preamp_soft(pre_r.rca_preamp_dc(in_r)*2.5);
+    tone.rca_eq_biquad_process(x,y);
+    g=0.37*level_gain.rca_comp_ramp();
+    out_l=rca_preamp_soft(tone.out_l*1.5)*g;out_r=rca_preamp_soft(tone.out_r*1.5)*g;
+  ) : (
+    x=pre_l.rca_preamp_dc(in_l);y=pre_r.rca_preamp_dc(in_r);
+    low_l=low_l*low_coef+x*low_feed;low_r=low_r*low_coef+y*low_feed;
+    x=0.8*rca_bd_sine(low_l*1.25)+0.65*rca_preamp_cubic((x-low_l)*4);
+    y=0.8*rca_bd_sine(low_r*1.25)+0.65*rca_preamp_cubic((y-low_r)*4);
+    tone.rca_eq_biquad_process(rca_preamp_cubic(x),rca_preamp_cubic(y));
+    g=0.415*level_gain.rca_comp_ramp();out_l=tone.out_l*g;out_r=tone.out_r*g;
+  );
+);

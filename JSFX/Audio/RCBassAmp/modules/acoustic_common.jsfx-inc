@@ -1,0 +1,77 @@
+// Cabinet/Mic utilities. Existing RBJ/biquad/ramp helpers are read-only imports.
+@init
+function rca_acoustic_identity() instance(on b0 b1 b2 a1 a2) (
+  on=0;b0=1;b1=b2=a1=a2=0;this.rca_eq_biquad_reset();
+);
+function rca_acoustic_eq(kind db hz q rate) instance(on) (
+  this.rca_eq_rbj(kind,db,min(rate*0.45,max(1,hz)),q,rate);on=abs(db)>0.000000000001;
+);
+function rca_acoustic_cut(highpass hz q rate)
+instance(on b0 b1 b2 a1 a2) local(k norm) (
+  hz=min(rate*0.45,max(1,hz));q=min(1.31,max(0.35,q));
+  k=tan($pi*hz/rate);norm=1/(1+k/q+k*k);
+  highpass ? (b0=norm;b1=-2*b0;b2=b0;)
+           : (b0=k*k*norm;b1=2*b0;b2=b0;);
+  a1=2*(k*k-1)*norm;a2=(1-k/q+k*k)*norm;on=1;
+  this.rca_eq_biquad_reset();
+);
+// Finite-floor high shelf: analog (1+g*s/w)/(1+s/w), bilinear/prewarped.
+function rca_acoustic_shelf(db hz rate)
+instance(on b0 b1 b2 a1 a2) local(k g) (
+  // Vanishing beaming must remain vanishing when its physical knee exceeds Nyquist.
+  hz=max(1,hz);db*=min(1,(rate*0.45/hz)^2);
+  k=tan($pi*min(rate*0.45,max(1,hz))/rate);g=10^(db/20);
+  b0=(k+g)/(k+1);b1=(k-g)/(k+1);a1=(k-1)/(k+1);b2=a2=0;
+  on=abs(db)>0.000000000001;this.rca_eq_biquad_reset();
+);
+function rca_acoustic_biquad(in_l in_r) instance(on out_l out_r) (
+  on ? this.rca_eq_biquad_process(in_l,in_r) : (out_l=in_l;out_r=in_r;);
+);
+function rca_acoustic_bank_process(in_l in_r)
+instance(f1 f2 f3 f4 f5 f6 f7 f8 level out_l out_r) (
+  f1.rca_acoustic_biquad(in_l,in_r);
+  f2.rca_acoustic_biquad(f1.out_l,f1.out_r);
+  f3.rca_acoustic_biquad(f2.out_l,f2.out_r);
+  f4.rca_acoustic_biquad(f3.out_l,f3.out_r);
+  f5.rca_acoustic_biquad(f4.out_l,f4.out_r);
+  f6.rca_acoustic_biquad(f5.out_l,f5.out_r);
+  f7.rca_acoustic_biquad(f6.out_l,f6.out_r);
+  f8.rca_acoustic_biquad(f7.out_l,f7.out_r);
+  out_l=f8.out_l*level;out_r=f8.out_r*level;
+);
+function rca_acoustic_enable(enabled rate immediate waking)
+instance(wet sleeping wake_remaining pending_enable) (
+  pending_enable=enabled>=0.5;
+  immediate ? (wake_remaining=0;sleeping=!pending_enable;);
+  waking ? (sleeping=0;wake_remaining=max(1,floor(rate*0.04)););
+  !pending_enable ? wake_remaining=0;
+  wet.rca_comp_ramp_set(pending_enable && wake_remaining<=0,rate,immediate);
+);
+function rca_acoustic_process(in_l in_r)
+instance(a b active fading warm_remaining fade fade_step wet gain out_l out_r
+         sleeping wake_remaining pending_enable configured_rate) local(x y w g) (
+  wet.value>0 || wet.target>0 || wake_remaining>0 || fading ? (
+    sleeping=0;
+    active==0 ? (
+      a.rca_acoustic_bank_process(in_l,in_r);x=a.out_l;y=a.out_r;
+    ) : (
+      b.rca_acoustic_bank_process(in_l,in_r);x=b.out_l;y=b.out_r;
+    );
+    fading ? (
+      active==0 ? b.rca_acoustic_bank_process(in_l,in_r) : a.rca_acoustic_bank_process(in_l,in_r);
+      warm_remaining>0 ? warm_remaining-=1 : (
+        fade=min(1,fade+fade_step);
+        active==0 ? (x+=fade*(b.out_l-x);y+=fade*(b.out_r-y);)
+                  : (x+=fade*(a.out_l-x);y+=fade*(a.out_r-y););
+        fade>=1 ? (active=1-active;fading=0;);
+      );
+    );
+    wake_remaining>0 ? (
+      wake_remaining-=1;
+      wake_remaining<=0 ? wet.rca_comp_ramp_set(pending_enable,configured_rate,0);
+    );
+    w=wet.rca_comp_ramp();g=gain.rca_comp_ramp();
+    out_l=in_l+w*(x*g-in_l);out_r=in_r+w*(y*g-in_r);
+    w<=0 && !pending_enable ? (sleeping=1;fading=0;warm_remaining=0;);
+  ) : (sleeping=1;out_l=in_l;out_r=in_r;);
+);

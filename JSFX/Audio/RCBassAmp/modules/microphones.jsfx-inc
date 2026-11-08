@@ -1,0 +1,38 @@
+// Two independent mic instances fed by one speaker/enclosure output.
+@init
+function rca_mic_pair_reset() instance(ready a b) (
+  ready=0;a.rca_microphone_reset();b.rca_microphone_reset();
+);
+function rca_mic_pair_prepare()
+instance(ready configured_rate a b blend polarity spread) local(rate immediate source balance) (
+  rate=max(1,srate);immediate=!ready || configured_rate!=rate;
+  source=p_cab_enable>=0.5 ? p_speaker_model : 0;
+  a.rca_microphone_prepare(p_mic_enable,p_mic_model,p_mic_position,p_mic_angle_deg,
+    p_mic_distance_cm,p_mic_trim_db,source,rate);
+  b.rca_microphone_prepare(p_mic_b_enable,p_mic_b_model,p_mic_b_position,p_mic_b_angle_deg,
+    p_mic_b_distance_cm,p_mic_b_trim_db,source,rate);
+  // A disabled leaves B solo; B disabled preserves the original A/bypass path.
+  // A linear blend preserves the level of identical, coherent microphone signals.
+  balance=p_mic_b_enable>=0.5 ? (p_mic_enable>=0.5 ? min(1,max(0,p_mic_blend*0.01)) : 1) : 0;
+  blend.rca_comp_ramp_set(balance,rate,immediate);
+  polarity.rca_comp_ramp_set(p_mic_b_polarity>=0.5 ? -1 : 1,rate,immediate);
+  spread.rca_comp_ramp_set(p_mic_enable>=0.5 && p_mic_b_enable>=0.5
+    ? min(1,max(-1,p_mic_spread*0.01)) : 0,rate,immediate);
+  configured_rate=rate;ready=1;
+);
+function rca_mic_pair_process(in_l in_r)
+instance(a b blend polarity spread out_l out_r) local(w sign s side difference delta) (
+  a.rca_microphone_process(in_l,in_r);
+  b.rca_microphone_process(in_l,in_r);
+  w=blend.rca_comp_ramp();sign=polarity.rca_comp_ramp();
+  out_l=a.out_l+w*(sign*b.out_l-a.out_l);
+  out_r=a.out_r+w*(sign*b.out_r-a.out_r);
+  s=spread.rca_comp_ramp();
+  abs(s)>0 ? (
+    side=(out_l-out_r)*0.5;
+    difference=(1-w)*(a.out_l+a.out_r)*0.5-w*sign*(b.out_l+b.out_r)*0.5;
+    // Replace existing side with the A/B difference as spread reaches +/-100%.
+    // Mid, hence the mono sum, stays unchanged. Zero spread preserves old output.
+    delta=s*difference-abs(s)*side;out_l+=delta;out_r-=delta;
+  );
+);

@@ -1,0 +1,15 @@
+// Shared lower-knee / transition definition for Clean Low and final Side width.
+@init
+function rca_split_prepare(rate seed)
+instance(alpha1 alpha2 saved_frequency saved_span)
+local(frequency span f1 f2 g) (
+  frequency=min(3000,max(30,p_clean_low_hz));
+  span=min(6,max(0,p_split_transition_oct));
+  // EEL != ignores changes below 0.00001; automation can produce smaller edits.
+  seed || abs(frequency-saved_frequency)>0 || abs(span-saved_span)>0 ? (
+    f1=min(rate*0.45,frequency);f2=min(rate*0.45,frequency*2^span);
+    g=tan($pi*f1/rate);alpha1.rca_comp_ramp_set(g/(1+g),rate,seed);
+    g=tan($pi*f2/rate);alpha2.rca_comp_ramp_set(g/(1+g),rate,seed);
+    saved_frequency=frequency;saved_span=span;
+  );
+);

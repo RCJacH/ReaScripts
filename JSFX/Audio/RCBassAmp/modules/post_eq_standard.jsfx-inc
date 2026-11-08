@@ -1,0 +1,22 @@
+// Six RBJ bands: broad Q=0.7 peaks, S=1 shelves. Shared kernels are read-only imports.
+@init
+function rca_post_standard_prepare(sub bass low_mid mid high_mid treble shift rate)
+instance(b1 b2 b3 b4 b5 b6) local(factor) (
+  factor=2^(shift/12);
+  b1.rca_eq_rbj(0,sub,min(rate*0.45,max(1,50*factor)),0.7,rate);
+  b2.rca_eq_rbj(1,bass,min(rate*0.45,max(1,120*factor)),0.7,rate);
+  b3.rca_eq_rbj(1,low_mid,min(rate*0.45,max(1,300*factor)),0.7,rate);
+  b4.rca_eq_rbj(1,mid,min(rate*0.45,max(1,750*factor)),0.7,rate);
+  b5.rca_eq_rbj(1,high_mid,min(rate*0.45,max(1,1800*factor)),0.7,rate);
+  b6.rca_eq_rbj(2,treble,min(rate*0.45,max(1,4500*factor)),0.7,rate);
+);
+function rca_post_standard_process(in_l in_r)
+instance(b1 b2 b3 b4 b5 b6 out_l out_r) (
+  b1.rca_eq_rbj_process(in_l,in_r);
+  b2.rca_eq_rbj_process(b1.out_l,b1.out_r);
+  b3.rca_eq_rbj_process(b2.out_l,b2.out_r);
+  b4.rca_eq_rbj_process(b3.out_l,b3.out_r);
+  b5.rca_eq_rbj_process(b4.out_l,b4.out_r);
+  b6.rca_eq_rbj_process(b5.out_l,b5.out_r);
+  out_l=b6.out_l;out_r=b6.out_r;
+);

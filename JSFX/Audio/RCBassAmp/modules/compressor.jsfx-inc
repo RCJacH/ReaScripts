@@ -1,0 +1,87 @@
+// Reusable compressor controller: explicit parameters, no slider globals.
+// One core runs at a time. Algorithm/position edits fade to dry, commit at a
+// block boundary, reset a newly selected core, then fade in over 10 ms.
+@init
+function rca_compressor_reset() instance(ready bypass) (ready = 0;bypass.rca_bypass_reset(););
+
+// Percent controls are normalized to 0..1 by the caller. Position is 0/1.
+function rca_compressor_prepare_active(enabled algorithm requested_position opto_mix butter_mix squish_mix
+                               opto_peak opto_response butter_compress butter_speed
+                               squish_amount squish_bloom rate)
+instance(ready configured_rate selected position amount makeup opto butter squish saved_first saved_second saved_selected)
+local(changed first second intensity mix target immediate reset_core correction) (
+  rate = max(1,rate); algorithm = min(2,max(0,floor(algorithm+0.5)));
+  requested_position = requested_position >= 0.5;
+  immediate = !ready || configured_rate != rate;
+  reset_core = immediate;
+  immediate ? (
+    selected = algorithm; position = requested_position;
+    configured_rate = rate; ready = 1;
+  );
+  changed = algorithm != selected || requested_position != position;
+  changed && amount.value <= 0 ? (
+    // Moving the same engine preserves its gain-reduction history, avoiding
+    // a fresh, unreduced attack solely because its route changed.
+    reset_core = algorithm != selected;
+    selected = algorithm; position = requested_position;
+    changed = 0;
+  );
+  selected == 0 ? (first = opto_peak; second = opto_response; mix = opto_mix;)
+  : selected == 1 ? (first = butter_compress; second = butter_speed; mix = butter_mix;)
+                  : (first = squish_amount; second = squish_bloom; mix = squish_mix;);
+  first = min(1,max(0,first)); second = min(1,max(0,second));
+  intensity = first;
+  // Native ButterComp2 freezes its old controls at A=0. Fade to identity at
+  // zero intensity; the wrapper then sleeps. Active processing retains native feedback.
+  target = (enabled >= 0.5 && !changed && intensity > 0)*min(1,max(0,mix));
+  amount.rca_comp_ramp_set(target,rate,immediate);
+  reset_core ? (
+    selected == 0 ? opto.rca_opto_reset()
+    : selected == 1 ? butter.rca_butter_reset() : squish.rca_squish_clean_reset();
+  );
+  immediate || reset_core || selected!=saved_selected || abs(first-saved_first)>0 || abs(second-saved_second)>0 ? (
+    selected == 0 ? opto.rca_opto_prepare(first,second,rate,immediate)
+    : selected == 1 ? butter.rca_butter_prepare(first,second,rate,immediate)
+                   : squish.rca_squish_clean_prepare(first,second,rate,immediate);
+    correction = rca_comp_makeup_db(selected,first,second);
+    makeup.rca_comp_ramp_set(10^(correction/20),rate,immediate);
+    saved_selected=selected;saved_first=first;saved_second=second;
+  );
+);
+
+function rca_compressor_process_active(in_l in_r)
+instance(out_l out_r selected amount makeup opto butter squish)
+local(wet correction) (
+  wet = amount.rca_comp_ramp(); correction = makeup.rca_comp_ramp();
+  // The public wrapper calls this only while active, fading or warming.
+  selected == 0 ? (
+    opto.rca_opto_process(in_l,in_r,wet,correction);
+    out_l = opto.out_l; out_r = opto.out_r;
+  ) : selected == 1 ? (
+    butter.rca_butter_process(in_l,in_r,wet,correction);
+    out_l = butter.out_l; out_r = butter.out_r;
+  ) : (
+    squish.rca_squish_clean_process(in_l,in_r,wet,correction);
+    out_l = squish.out_l; out_r = squish.out_r;
+  );
+);
+
+// Settled bypass skips all core DSP and defers control preparation until wake.
+function rca_compressor_prepare(enabled algorithm requested_position opto_mix butter_mix squish_mix opto_peak
+    opto_response butter_compress butter_speed squish_amount squish_bloom rate
+) instance(ready bypass position selected) local(alg requested_mix requested_amount) (
+  alg=min(2,max(0,floor(algorithm+0.5)));
+  requested_mix=min(1,max(0,alg==0 ? opto_mix : alg==1 ? butter_mix : squish_mix));
+  requested_amount=alg==0 ? opto_peak : alg==1 ? butter_compress : squish_amount;
+  bypass.level=requested_mix;
+  bypass.rca_bypass_prepare(enabled>=0.5 && requested_mix>0 && requested_amount>0,rate);
+  bypass.initial || bypass.waking ? ready=0;
+  bypass.active || bypass.initial ? this.rca_compressor_prepare_active(bypass.audible,algorithm,requested_position,opto_mix,butter_mix,squish_mix,opto_peak,opto_response,butter_compress,butter_speed,squish_amount,squish_bloom,rate) : (position=requested_position>=0.5;selected=alg;ready=0;);
+);
+function rca_compressor_process(in_l in_r) instance(bypass amount out_l out_r) (
+  bypass.active ? (
+    this.rca_compressor_process_active(in_l,in_r);
+    bypass.rca_bypass_tick(amount.value);
+    bypass.warmed ? (amount.rca_comp_ramp_set(bypass.level,bypass.configured_rate,0););
+  ) : (out_l=in_l;out_r=in_r;);
+);

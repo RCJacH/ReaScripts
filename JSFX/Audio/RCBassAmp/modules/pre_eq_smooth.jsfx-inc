@@ -1,0 +1,29 @@
+// SmoothEQ3 - Copyright (c) airwindows, MIT license. See THIRD_PARTY_LICENSES.md.
+// Native reconstruction and fixed 200/4000 Hz crossovers; no noise or dither.
+@init
+function rca_eq_smooth_prepare(bass mid treble rate)
+instance(high low high_coef low_coef bass_gain mid_gain treble_gain hi_l hi_r lo_l lo_r)
+local(k) (
+  // Two native gain stages: sqrt of the requested asymptotic amplitude each.
+  bass_gain=10^(bass/40);mid_gain=10^(mid/40);treble_gain=10^(treble/40);
+  k=2-cos(2*$pi*4000/rate);high_coef=-sqrt(k*k-1)+k;
+  k=2-cos(2*$pi*200/rate);low_coef=-sqrt(k*k-1)+k;
+  high.rca_eq_lowpass(4000,1,rate);low.rca_eq_lowpass(200,1,rate);
+  hi_l=hi_r=lo_l=lo_r=0;
+);
+function rca_eq_smooth_process(in_l in_r)
+instance(high low high_coef low_coef bass_gain mid_gain treble_gain hi_l hi_r lo_l lo_r out_l out_r)
+local(tl tr ml mr bl br) (
+  high.rca_eq_biquad_process(in_l,in_r);
+  ml=high.out_l;mr=high.out_r;tl=in_l-ml;tr=in_r-mr;
+  low.rca_eq_biquad_process(ml,mr);
+  bl=low.out_l;br=low.out_r;ml-=bl;mr-=br;
+  tl=bl*bass_gain+ml*mid_gain+tl*treble_gain;
+  tr=br*bass_gain+mr*mid_gain+tr*treble_gain;
+  hi_l=hi_l*high_coef+tl*(1-high_coef);hi_r=hi_r*high_coef+tr*(1-high_coef);
+  ml=hi_l;mr=hi_r;tl-=ml;tr-=mr;
+  lo_l=lo_l*low_coef+ml*(1-low_coef);lo_r=lo_r*low_coef+mr*(1-low_coef);
+  bl=lo_l;br=lo_r;ml-=bl;mr-=br;
+  out_l=bl*bass_gain+ml*mid_gain+tl*treble_gain;
+  out_r=br*bass_gain+mr*mid_gain+tr*treble_gain;
+);

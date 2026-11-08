@@ -1,0 +1,9 @@
+// Linear Butterworth input LPF. Shared kernel: input_filters.jsfx-inc.
+@init
+function rca_lpf_prepare() (
+  this.rca_input_filter_prepare(p_lpf_hz, p_lpf_slope, p_lpf_enable, 0, srate);
+);
+
+function rca_lpf_process(in_l in_r) instance(out_l out_r) (
+  this.rca_input_filter_process(in_l, in_r);
+);

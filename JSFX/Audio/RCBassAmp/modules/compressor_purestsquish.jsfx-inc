@@ -1,0 +1,125 @@
+// PurestSquish - Copyright (c) 2016 airwindows, MIT license.
+// See ../THIRD_PARTY_LICENSES.md. Native Output C = 1; no noise or dither.
+@init
+function rca_squish_bank_reset() instance(speed coefficient iir) (
+  speed = 10000; coefficient = 1; iir = 0;
+);
+function rca_squish_channel_reset()
+instance(a b c d e last_b last_d merged) (
+  a.rca_squish_bank_reset(); b.rca_squish_bank_reset(); c.rca_squish_bank_reset();
+  d.rca_squish_bank_reset(); e.rca_squish_bank_reset();
+  last_b = last_d = merged = 1;
+);
+function rca_squish_reset() instance(left right count flip ready) (
+  left.rca_squish_channel_reset(); right.rca_squish_channel_reset();
+  count = 1; flip = 1; ready = 0;
+);
+function rca_squish_prepare(amount bloom rate immediate)
+instance(threshold highpass input_gain output_gain scale ready) local(t) (
+  amount = min(1,max(0,amount)); bloom = min(1,max(0,bloom));
+  t = 1.01 - (1-(1-amount*0.5)^4);
+  threshold.rca_comp_ramp_set(t, rate, immediate || !ready);
+  // Clamp only below the supported/reference 44.1 kHz range, to keep this
+  // detector one-pole stable in hosts running unusually low sample rates.
+  highpass.rca_comp_ramp_set(min(1, bloom^4/(rate/44100)), rate, immediate || !ready);
+  input_gain.rca_comp_ramp_set((1/t+sqrt(1/t))*0.5, rate, immediate || !ready);
+  output_gain.rca_comp_ramp_set(sqrt(1/t)*0.5, rate, immediate || !ready);
+  scale = rate/44100; ready = 1;
+);
+function rca_squish_bank(x threshold hp release fastest)
+instance(speed coefficient iir) local(vary attack new_speed) (
+  iir = iir*(1-hp) + x*hp; abs(iir) < 0.000000000000000000000000000001 ? iir = 0;
+  x -= iir;
+  abs(x) > threshold ? (
+    vary = threshold/abs(x); attack = sqrt(abs(speed));
+    coefficient = coefficient*(attack-1);
+    coefficient += max(vary,threshold); coefficient /= attack;
+  ) : (
+    coefficient = coefficient*(speed*speed-1);
+    coefficient += 1; coefficient /= speed*speed;
+  );
+  new_speed = speed*(speed-1);
+  new_speed = new_speed + abs(x*release) + fastest;
+  speed = new_speed/speed;
+  coefficient;
+);
+function rca_squish_channel(x threshold hp input_gain output_gain scale count flip)
+instance(a b c d e last_b last_d merged)
+local(release fastest last_correction coeff triple pair) (
+  release = merged*32768/scale; fastest = sqrt(release);
+  last_correction = merged; x *= input_gain;
+  count == 1 ? coeff = a.rca_squish_bank(x,threshold,hp,release,fastest)
+  : count == 2 ? coeff = b.rca_squish_bank(x,threshold,hp,release,fastest)
+               : coeff = c.rca_squish_bank(x,threshold,hp,release,fastest);
+  triple = coeff^2; merged = last_b; merged += triple;
+  triple *= (1-last_correction); triple += coeff*last_correction; last_b = triple;
+  flip ? (
+    coeff = d.rca_squish_bank(x,threshold,hp,release,fastest);
+    // This is E, even on the D branch, exactly as in upstream PurestSquish.
+    pair = e.coefficient^2;
+  ) : (
+    coeff = e.rca_squish_bank(x,threshold,hp,release,fastest);
+    pair = e.coefficient^2;
+  );
+  merged += last_d; merged += pair;
+  pair *= (1-last_correction); pair += coeff*last_correction; last_d = pair;
+  merged *= 0.25;
+  x *= merged; x *= output_gain;
+  x;
+);
+function rca_squish_wet_process(in_l in_r)
+instance(left right threshold highpass input_gain output_gain scale count flip wet_l wet_r)
+local(t hp ig og) (
+  t = threshold.rca_comp_ramp(); hp = highpass.rca_comp_ramp();
+  ig = input_gain.rca_comp_ramp(); og = output_gain.rca_comp_ramp();
+  count < 1 || count > 3 ? count = 1;
+  wet_l = left.rca_squish_channel(in_l,t,hp,ig,og,scale,count,flip);
+  wet_r = right.rca_squish_channel(in_r,t,hp,ig,og,scale,count,flip);
+  count += 1; flip = !flip;
+);
+// Unfiltered native API retained for upstream reference comparisons.
+function rca_squish_process(in_l in_r wet correction)
+instance(wet_l wet_r out_l out_r) (
+  this.rca_squish_wet_process(in_l,in_r);
+  out_l = in_l + wet*(wet_l*correction-in_l);
+  out_r = in_r + wet*(wet_r*correction-in_r);
+);
+
+// Bass-amp output cleanup around the unchanged native PurestSquish core.
+// Four-pole LPF with zero pairs at processing_rate/3 and Nyquist.
+// Reuses input_filters' linear kernel; no compression-state feedback or PDC.
+function rca_squish_clean_reset() instance(output_filter output_rate) (
+  this.rca_squish_reset();
+  output_filter.rca_bw_bank_reset(); output_rate = 0;
+);
+function rca_squish_clean_prepare(amount bloom rate immediate)
+instance(output_filter output_rate output_cutoff) local(g) (
+  rate = max(1,rate);
+  this.rca_squish_prepare(amount,bloom,rate,immediate);
+  output_rate != rate ? (
+    // Pole design frequency; lowering 8000 rolls off more upper treble.
+    output_cutoff = min(8000,rate/6);
+    g = tan($pi * output_cutoff / rate);
+    output_filter.second_active = 1;
+    // Local Q constants: edits affect only Squish output, not input HPF/LPF.
+    // Lowering the second Q damps the knee, with little effect near rate/3.
+    output_filter.s1.rca_bw_section_config(g,0,0,0.541196100146197);
+    output_filter.s2.rca_bw_section_config(g,0,0,1.306562964876377);
+    // Replace s1's Nyquist pair with 1 + z^-1 + z^-2. Scaling its
+    // old b0 by 4/3 retains unity DC gain without cancellation in 1+a1+a2.
+    // The other section retains its Nyquist pair. Same two-biquad kernel.
+    output_filter.s1.b0 *= 4/3;
+    output_filter.s1.b1 = output_filter.s1.b0;
+    output_filter.s1.b2 = output_filter.s1.b0;
+    output_filter.rca_bw_bank_reset(); output_rate = rate;
+  );
+);
+function rca_squish_clean_process(in_l in_r wet correction)
+instance(output_filter wet_l wet_r out_l out_r) (
+  this.rca_squish_wet_process(in_l,in_r);
+  // Filter ONLY native wet audio. Makeup follows the filter, outside native
+  // dynamics. The dry branch remains unfiltered, with exactly one final mix.
+  output_filter.rca_bw_bank_process(wet_l,wet_r);
+  out_l = in_l + wet*(output_filter.out_l*correction-in_l);
+  out_r = in_r + wet*(output_filter.out_r*correction-in_r);
+);

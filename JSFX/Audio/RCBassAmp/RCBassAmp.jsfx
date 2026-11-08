@@ -1,0 +1,439 @@
+/*
+JSFX Name: RCBassAmp
+Author: RCJacH
+License:
+  Copyright (c) 2026 RCJacH.
+  You may use, modify, and redistribute this software (including its modules)
+  and modified versions free of charge, provided this notice is retained.
+  You may not sell this software or modified versions, or include them in a
+  paid software bundle, without the copyright holder's written permission.
+  Commercial music and audio production are permitted. These restrictions
+  do not apply to music or audio created using the software.
+  This software is provided "as is", without warranty of any kind.
+Version: 0.1.0
+Link: https://github.com/RCJacH/ReaScripts
+Provides:
+  modules/*.jsfx-inc
+Release Date: Nov 2026
+Changelog:
+  initial release
+
+About:
+  **RCBassAmp** is a stereo bass amplifier and tone-shaping effect for REAPER.
+  Combine input filters, gating, character compression, pre/post EQ, nonlinear
+  preamp drive and Tube or Solid-State power amplification with supply sag.
+  Shape the result with speaker/enclosure models and two blendable microphones,
+  preserve clean low end around the amps, and adjust bass and treble stereo width.
+
+Reference:
+  [Airwindows / Chris Johnson - Gatelope](https://github.com/airwindows/airwindows/tree/master/plugins/WinVST/Gatelope)
+    Source for the frequency-dependent gate and sustain processing.
+  [Airwindows / Chris Johnson - SoftGate](https://github.com/airwindows/airwindows/tree/master/plugins/WinVST/SoftGate)
+    Source for the transient-sensitive gate and darkening behavior.
+  [Airwindows / Chris Johnson - ButterComp2](https://github.com/airwindows/airwindows/tree/7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a/plugins/WinVST/ButterComp2)
+    Source for the Butter compressor core.
+  [Airwindows / Chris Johnson - PurestSquish](https://github.com/airwindows/airwindows/tree/7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a/plugins/WinVST/PurestSquish)
+    Source for the Squish compressor core and Bass Bloom behavior.
+  [Airwindows / Chris Johnson - SmoothEQ3](https://github.com/airwindows/airwindows/tree/7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a/plugins/WinVST/SmoothEQ3)
+    Source for the Smooth Pre-EQ filtering and reconstruction.
+  [Airwindows / Chris Johnson - Baxandall2](https://github.com/airwindows/airwindows/tree/7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a/plugins/WinVST/Baxandall2)
+    Source for the Baxandall Pre-EQ bass and treble processing.
+  [Airwindows / Chris Johnson - BassDrive](https://github.com/airwindows/airwindows/tree/7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a/plugins/WinVST/BassDrive)
+    Source for the Original/Sine preamp; basis for the extended preamp modes.
+  [Airwindows / Chris Johnson - PearEQ](https://github.com/airwindows/airwindows/tree/7fd5f5cae262a41e6dd7d9a83d60c46e84d3092a/plugins/WinVST/PearEQ)
+    Source for the six-region, nine-pass Pear Post-EQ architecture.
+  [Airwindows / Chris Johnson - PowerSag2](https://github.com/airwindows/airwindows/tree/master/plugins/WinVST/PowerSag2)
+    Background for supply sag; the power amp uses an independent headroom-coupled model.
+  [Robert Bristow-Johnson / W3C - Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/)
+    Biquad peaking, shelving and low-pass filter coefficients.
+  [Siegfried Linkwitz - Frequently Asked Questions](https://www.linkwitzlab.com/faq.htm)
+    Background for closed-box resonance, frequency and Q modeling.
+  [Stetron - Thiele-Small Parameters: The Effect of Enclosures](https://www.stetron.com/effectofanenclosure/)
+    Background for sealed and vented enclosure responses.
+  [COMSOL - Baffled Piston Radiation](https://doc.comsol.com/6.3/doc/com.comsol.help.models.aco.baffled_piston_radiation/baffled_piston_radiation.html)
+    Background for the speaker-directivity approximation used in microphone placement.
+  [DPA Microphones - Proximity effect in microphones explained](https://www.dpamicrophones.com/mic-university/background-knowledge/proximity-effect-in-microphones-explained/)
+    Background for distance-dependent bass response and polar-pattern behavior.
+  [Siegfried Linkwitz - Crossovers](https://www.linkwitzlab.com/crossovers.htm)
+    Background on crossover summation and phase when designing the clean/width split.
+
+  Airwindows code retains its MIT notices in the modules.
+*/
+
+desc:RCBassAmp
+tags:bass amplifier prototype
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+// Global controls.
+slider1:p_page=0<0,8,1{Input Filters,Gate,Compressor,Pre-EQ,Preamp,Power Amp,Post-EQ,Speaker & Mic,Clean Low}>Page
+slider2:p_input_db=0<-24,24,0.1>Input Gain (dB)
+slider3:p_output_db=0<-24,24,0.1>Output Gain (dB)
+slider4:p_master_mix=100<0,100,0.1>Master Dry/Wet (%)
+slider5:p_reserved_005=0<0,1,1>-Reserved 005 (unused)
+slider6:p_reserved_006=0<0,1,1>-Reserved 006 (unused)
+slider7:p_reserved_007=0<0,1,1>-Reserved 007 (unused)
+
+// Page 0: Input Filters.
+slider8:p_hpf_enable=0<0,1,1{Off,On}>HPF Enable
+slider9:p_hpf_hz=25<15,200,1:log=50>HPF Frequency (Hz)
+slider10:p_hpf_slope=1<0,2,1{6 dB/oct,12 dB/oct,24 dB/oct}>HPF Slope
+slider11:p_lpf_enable=0<0,1,1{Off,On}>LPF Enable
+slider12:p_lpf_hz=20000<1000,20000,1:log=10000>LPF Frequency (Hz)
+slider13:p_lpf_slope=1<0,2,1{6 dB/oct,12 dB/oct,24 dB/oct}>LPF Slope
+slider14:p_reserved_014=0<0,1,1>-Reserved 014 (unused)
+slider15:p_reserved_015=0<0,1,1>-Reserved 015 (unused)
+slider16:p_reserved_016=0<0,1,1>-Reserved 016 (unused)
+slider17:p_reserved_017=0<0,1,1>-Reserved 017 (unused)
+slider18:p_reserved_018=0<0,1,1>-Reserved 018 (unused)
+slider19:p_reserved_019=0<0,1,1>-Reserved 019 (unused)
+
+// Page 1: Gate.
+slider20:p_gate_enable=0<0,1,1{Off,On}>-Gate Enable
+slider21:p_gate_position=1<0,1,1{Before Filters,After Filters}>-Gate Position
+slider22:p_gate_algorithm=0<0,2,1{Standard,Gatelope,SoftGate}>-Gate Algorithm
+slider23:p_gate_threshold_db=-48<-80,0,0.1>-Gate Threshold (dB)
+slider24:p_gate_attack_ms=5<0.1,100,0.1:log=10>-Gate Attack (ms)
+slider25:p_gate_hold_ms=50<0,500,1:log=100>-Gate Hold (ms)
+slider26:p_gate_release_ms=250<10,2000,1:log=500>-Gate Release (ms)
+slider27:p_gate_hysteresis_db=3<0,18,0.1:log=6>-Gate Hysteresis (dB)
+slider28:p_gate_range_db=-80<-96,0,0.1:log=-60>-Gate Range (dB)
+slider29:p_gate_detector_hpf_enable=0<0,1,1{Off,On}>-Gate Detector HPF Enable
+slider30:p_gate_detector_hpf_hz=60<20,500,1:log=100>-Gate Detector HPF (Hz)
+slider31:p_gate_mix=100<0,100,0.1>-Gate Mix (%)
+slider32:p_gatelope_treble_sustain=100<0,100,0.1>-Gatelope Treble Sustain (%)
+slider33:p_gatelope_bass_sustain=50<0,100,0.1>-Gatelope Bass Sustain (%)
+slider34:p_gatelope_attack_speed=0<0,100,0.1>-Gatelope Attack Speed (%)
+slider35:p_softgate_darken=50<0,100,0.1>-SoftGate Darken (%)
+slider36:p_softgate_silence=0<0,100,0.1>-SoftGate Silence (%)
+slider37:p_reserved_037=0<0,1,1>-Reserved 037 (unused)
+slider38:p_reserved_038=0<0,1,1>-Reserved 038 (unused)
+slider39:p_reserved_039=0<0,1,1>-Reserved 039 (unused)
+
+// Page 2: Compressor.
+slider40:p_comp_enable=0<0,1,1{Off,On}>-Compressor Enable
+slider41:p_comp_algorithm=0<0,2,1{Opto,Butter,Squish}>-Compressor Algorithm
+slider42:p_comp_position=0<0,1,1{Pre-Split,Pre-Cabinet}>-Compressor Position
+slider43:p_opto_peak_reduction=30<0,100,0.1>-Opto Peak Reduction (%)
+slider44:p_opto_response=50<0,100,0.1>-Opto Response (%)
+slider45:p_opto_mix=100<0,100,0.1>-Opto Mix (%)
+slider46:p_butter_compress=0<0,100,0.1>-Butter Compress (%)
+slider47:p_butter_speed=50<0,100,0.1>-Butter Speed (%)
+slider48:p_butter_mix=100<0,100,0.1>-Butter Mix (%)
+slider49:p_squish_amount=0<0,100,0.1>-Squish Squish (%)
+slider50:p_squish_bass_bloom=50<0,100,0.1>-Squish Bass Bloom (%)
+slider51:p_squish_mix=100<0,100,0.1>-Squish Mix (%)
+slider52:p_reserved_052=0<0,1,1>-Reserved 052 (unused)
+slider53:p_reserved_053=0<0,1,1>-Reserved 053 (unused)
+slider54:p_reserved_054=0<0,1,1>-Reserved 054 (unused)
+slider55:p_reserved_055=0<0,1,1>-Reserved 055 (unused)
+
+// Page 3: Pre-EQ.
+slider56:p_pre_eq_enable=0<0,1,1{Off,On}>-Pre-EQ Enable
+slider57:p_pre_eq_algorithm=0<0,2,1{Parametric,Smooth,Baxandall}>-Pre-EQ Algorithm
+slider58:p_pre_eq_bass_db=0<-12,12,0.1>-Bass Gain (dB)
+slider59:p_pre_eq_bass_hz=100<30,500,1:log=100>-Bass Frequency (Hz)
+slider60:p_pre_eq_mid_db=0<-12,12,0.1>-Mid Gain (dB)
+slider61:p_pre_eq_mid_hz=750<100,4000,1:log=750>-Mid Frequency (Hz)
+slider62:p_pre_eq_mid_q=0.8<0.3,4,0.01:log=1>-Mid Q
+slider63:p_pre_eq_treble_db=0<-12,12,0.1>-Treble Gain (dB)
+slider64:p_pre_eq_treble_hz=4000<1000,12000,1:log=4000>-Treble Frequency (Hz)
+slider65:p_pre_eq_trim_db=0<-12,12,0.1>-Pre-EQ Trim (dB)
+slider66:p_reserved_066=0<0,1,1>-Reserved 066 (unused)
+slider67:p_reserved_067=0<0,1,1>-Reserved 067 (unused)
+slider68:p_reserved_068=0<0,1,1>-Reserved 068 (unused)
+slider69:p_reserved_069=0<0,1,1>-Reserved 069 (unused)
+slider70:p_reserved_070=0<0,1,1>-Reserved 070 (unused)
+slider71:p_reserved_071=0<0,1,1>-Reserved 071 (unused)
+slider72:p_reserved_072=0<0,1,1>-Reserved 072 (unused)
+slider73:p_reserved_073=0<0,1,1>-Reserved 073 (unused)
+slider74:p_reserved_074=0<0,1,1>-Reserved 074 (unused)
+slider75:p_reserved_075=0<0,1,1>-Reserved 075 (unused)
+slider76:p_reserved_076=0<0,1,1>-Reserved 076 (unused)
+slider77:p_reserved_077=0<0,1,1>-Reserved 077 (unused)
+slider78:p_reserved_078=0<0,1,1>-Reserved 078 (unused)
+slider79:p_reserved_079=0<0,1,1>-Reserved 079 (unused)
+
+// Page 4: Nonlinear Preamp.
+slider80:p_preamp_enable=1<0,1,1{Off,On}>-Preamp Enable
+slider81:p_preamp_filter_mode=0<0,1,1{Original,Tunable}>-Preamp Filter Mode
+slider82:p_preamp_presence=0.5<0,1,0.001>-Presence Amount
+slider83:p_preamp_presence_hz=5000<2000,12000,1:log=5000>-Presence Frequency (Hz)
+slider84:p_preamp_treble=0.5<0,1,0.001>-Treble Amount
+slider85:p_preamp_treble_hz=2500<800,6000,1:log=2500>-Treble Frequency (Hz)
+slider86:p_preamp_mid=0.5<0,1,0.001>-Mid Amount
+slider87:p_preamp_mid_hz=600<150,1500,1:log=600>-Mid Frequency (Hz)
+slider88:p_preamp_bass=0.5<0,1,0.001>-Bass Amount
+slider89:p_preamp_bass_hz=120<40,300,1:log=120>-Bass Frequency (Hz)
+slider90:p_preamp_band_shift_st=0<-24,12,0.1>-Global Band Shift (st)
+slider91:p_preamp_drive_mode=0<0,3,1{Sine,Asymmetric,Crunch,Heavy}>-Drive Mode
+slider92:p_preamp_drive_db=0<-12,24,0.1:log=0>-Drive Gain (dB)
+slider93:p_preamp_bias=0<-1,1,0.001>-Bias
+slider94:p_preamp_output_db=0<-24,12,0.1:log=0>-Preamp Output (dB)
+slider95:p_reserved_095=0<0,1,1>-Reserved 095 (unused)
+slider96:p_reserved_096=0<0,1,1>-Reserved 096 (unused)
+slider97:p_reserved_097=0<0,1,1>-Reserved 097 (unused)
+slider98:p_reserved_098=0<0,1,1>-Reserved 098 (unused)
+slider99:p_reserved_099=0<0,1,1>-Reserved 099 (unused)
+slider100:p_reserved_100=0<0,1,1>-Reserved 100 (unused)
+slider101:p_reserved_101=0<0,1,1>-Reserved 101 (unused)
+slider102:p_reserved_102=0<0,1,1>-Reserved 102 (unused)
+slider103:p_reserved_103=0<0,1,1>-Reserved 103 (unused)
+slider104:p_reserved_104=0<0,1,1>-Reserved 104 (unused)
+slider105:p_reserved_105=0<0,1,1>-Reserved 105 (unused)
+slider106:p_reserved_106=0<0,1,1>-Reserved 106 (unused)
+slider107:p_reserved_107=0<0,1,1>-Reserved 107 (unused)
+slider108:p_reserved_108=0<0,1,1>-Reserved 108 (unused)
+slider109:p_reserved_109=0<0,1,1>-Reserved 109 (unused)
+slider110:p_reserved_110=0<0,1,1>-Reserved 110 (unused)
+slider111:p_reserved_111=0<0,1,1>-Reserved 111 (unused)
+
+// Page 5: Power Amp.
+slider112:p_power_enable=0<0,1,1{Off,On}>-Power Amp Enable
+slider113:p_power_type=0<0,1,1{Tube,Solid-State}>-Power Amp Type
+slider114:p_power_drive_db=0<0,24,0.1>-Power Amp Drive (dB)
+slider115:p_power_sag=0<0,100,0.1>-Sag (%)
+slider116:p_power_recovery_ms=150<20,1000,1:log=150>-Sag Recovery (ms)
+slider117:p_power_output_db=0<-24,12,0.1:log=0>-Power Amp Output (dB)
+slider118:p_reserved_118=0<0,1,1>-Reserved 118 (unused)
+slider119:p_reserved_119=0<0,1,1>-Reserved 119 (unused)
+slider120:p_reserved_120=0<0,1,1>-Reserved 120 (unused)
+slider121:p_reserved_121=0<0,1,1>-Reserved 121 (unused)
+slider122:p_reserved_122=0<0,1,1>-Reserved 122 (unused)
+slider123:p_reserved_123=0<0,1,1>-Reserved 123 (unused)
+slider124:p_reserved_124=0<0,1,1>-Reserved 124 (unused)
+slider125:p_reserved_125=0<0,1,1>-Reserved 125 (unused)
+slider126:p_reserved_126=0<0,1,1>-Reserved 126 (unused)
+slider127:p_reserved_127=0<0,1,1>-Reserved 127 (unused)
+
+// Page 6: Post-EQ.
+slider128:p_post_eq_enable=0<0,1,1{Off,On}>-Post-EQ Enable
+slider129:p_post_eq_algorithm=0<0,1,1{Standard,PearEQ}>-Post-EQ Algorithm
+slider130:p_post_eq_band1_db=0<-12,12,0.1>-Sub Level (dB)
+slider131:p_post_eq_band2_db=0<-12,12,0.1>-Bass Level (dB)
+slider132:p_post_eq_band3_db=0<-12,12,0.1>-Low Mid Level (dB)
+slider133:p_post_eq_band4_db=0<-12,12,0.1>-Mid Level (dB)
+slider134:p_post_eq_band5_db=0<-12,12,0.1>-High Mid Level (dB)
+slider135:p_post_eq_band6_db=0<-12,12,0.1>-Treble Level (dB)
+slider136:p_post_eq_shift_st=0<-12,12,0.1>-Frequency Shift (st)
+slider137:p_post_eq_trim_db=0<-12,12,0.1>-Post-EQ Trim (dB)
+slider138:p_reserved_138=0<0,1,1>-Reserved 138 (unused)
+slider139:p_reserved_139=0<0,1,1>-Reserved 139 (unused)
+slider140:p_reserved_140=0<0,1,1>-Reserved 140 (unused)
+slider141:p_reserved_141=0<0,1,1>-Reserved 141 (unused)
+slider142:p_reserved_142=0<0,1,1>-Reserved 142 (unused)
+slider143:p_reserved_143=0<0,1,1>-Reserved 143 (unused)
+slider144:p_reserved_144=0<0,1,1>-Reserved 144 (unused)
+slider145:p_reserved_145=0<0,1,1>-Reserved 145 (unused)
+slider146:p_reserved_146=0<0,1,1>-Reserved 146 (unused)
+slider147:p_reserved_147=0<0,1,1>-Reserved 147 (unused)
+slider148:p_reserved_148=0<0,1,1>-Reserved 148 (unused)
+slider149:p_reserved_149=0<0,1,1>-Reserved 149 (unused)
+slider150:p_reserved_150=0<0,1,1>-Reserved 150 (unused)
+slider151:p_reserved_151=0<0,1,1>-Reserved 151 (unused)
+
+// Page 7: Speaker, Enclosure & Microphones.
+slider152:p_cab_enable=0<0,1,1{Off,On}>-Cabinet Enable
+slider153:p_speaker_model=0<0,3,1{Neutral,Full,Scooped,Focused}>-Speaker Model
+slider154:p_cab_high_cut_hz=6500<250,16000,1:log=2000>-High Cut (Hz)
+slider155:p_cab_brightness_db=0<-12,12,0.1>-Brightness (dB)
+slider156:p_cab_enclosure=0<0,1,1{Sealed,Ported}>-Enclosure
+slider157:p_cab_resonance_hz=30<15,180,1:log=60>-Enclosure Tuning (Hz)
+slider158:p_cab_resonance_db=0<-12,12,0.1>-Resonance Gain (dB)
+slider159:p_mic_enable=0<0,1,1{Off,On}>-Mic A Enable
+slider160:p_mic_model=0<0,3,1{Neutral,Dynamic,Condenser,Ribbon}>-Mic A Model
+slider161:p_mic_position=25<0,100,0.1>-Mic A Position (% center to edge)
+slider162:p_mic_angle_deg=0<0,90,0.1>-Mic A Angle (degrees)
+slider163:p_mic_distance_cm=5<2,100,0.1>-Mic A Distance (cm)
+slider164:p_mic_trim_db=0<-12,12,0.1>-Mic A Trim (dB)
+slider165:p_mic_b_enable=0<0,1,1{Off,On}>-Mic B Enable
+slider166:p_mic_b_model=3<0,3,1{Neutral,Dynamic,Condenser,Ribbon}>-Mic B Model
+slider167:p_mic_b_position=50<0,100,0.1>-Mic B Position (% center to edge)
+slider168:p_mic_b_angle_deg=0<0,90,0.1>-Mic B Angle (degrees)
+slider169:p_mic_b_distance_cm=10<2,100,0.1>-Mic B Distance (cm)
+slider170:p_mic_b_trim_db=0<-12,12,0.1>-Mic B Trim (dB)
+slider171:p_mic_b_polarity=0<0,1,1{Normal,Inverted}>-Mic B Polarity
+slider172:p_mic_blend=50<0,100,0.1>-Mic Blend (% B)
+slider173:p_mic_spread=0<-100,100,0.1>-Mic Spread (%)
+slider174:p_reserved_174=0<0,1,1>-Reserved 174 (unused)
+slider175:p_reserved_175=0<0,1,1>-Reserved 175 (unused)
+slider176:p_reserved_176=0<0,1,1>-Reserved 176 (unused)
+slider177:p_reserved_177=0<0,1,1>-Reserved 177 (unused)
+slider178:p_reserved_178=0<0,1,1>-Reserved 178 (unused)
+slider179:p_reserved_179=0<0,1,1>-Reserved 179 (unused)
+slider180:p_reserved_180=0<0,1,1>-Reserved 180 (unused)
+slider181:p_reserved_181=0<0,1,1>-Reserved 181 (unused)
+slider182:p_reserved_182=0<0,1,1>-Reserved 182 (unused)
+slider183:p_reserved_183=0<0,1,1>-Reserved 183 (unused)
+
+// Page 8: Clean Low.
+slider184:p_clean_low_enable=0<0,1,1{Off,On}>-Clean Low Enable
+slider185:p_clean_low_hz=150<30,3000,1:log=300>-Split Lower Knee (Hz)
+slider186:p_clean_low_low_db=0<-18,12,0.1:log=0>-Low Level (dB)
+slider187:p_clean_low_high_db=0<-18,12,0.1:log=0>-High Level (dB)
+// Shared split controls at 185/192; enables and gains remain independent.
+slider188:p_width_enable=0<0,1,1{Off,On}>-Stereo Width Enable
+slider189:p_reserved_189=0<0,1,1>-Reserved 189 (unused)
+slider190:p_width_low=0<-200,200,0.1>-Low Width (%)
+slider191:p_width_high=100<-200,200,0.1>-High Width (%)
+slider192:p_split_transition_oct=1<0,6,0.01>-Split Transition (octaves)
+
+import modules/global.jsfx-inc
+import modules/visibility.jsfx-inc
+import modules/compressor_common.jsfx-inc
+import modules/input_filters.jsfx-inc
+import modules/input_hpf.jsfx-inc
+import modules/input_lpf.jsfx-inc
+import modules/gate_standard.jsfx-inc
+import modules/gate_gatelope.jsfx-inc
+import modules/gate_softgate.jsfx-inc
+import modules/gate.jsfx-inc
+import modules/compressor_opto.jsfx-inc
+import modules/compressor_buttercomp2.jsfx-inc
+import modules/compressor_purestsquish.jsfx-inc
+import modules/compressor_makeup.jsfx-inc
+import modules/compressor.jsfx-inc
+import modules/pre_eq_common.jsfx-inc
+import modules/pre_eq_parametric.jsfx-inc
+import modules/pre_eq_smooth.jsfx-inc
+import modules/pre_eq_baxandall.jsfx-inc
+import modules/pre_eq.jsfx-inc
+import modules/preamp_bassdrive.jsfx-inc
+import modules/preamp_tunable.jsfx-inc
+import modules/preamp_drive.jsfx-inc
+import modules/preamp.jsfx-inc
+import modules/power_amp.jsfx-inc
+import modules/post_eq_standard.jsfx-inc
+import modules/post_eq_pear.jsfx-inc
+import modules/post_eq.jsfx-inc
+import modules/acoustic_common.jsfx-inc
+import modules/speaker.jsfx-inc
+import modules/cabinet.jsfx-inc
+import modules/microphone.jsfx-inc
+import modules/microphones.jsfx-inc
+import modules/split_common.jsfx-inc
+import modules/stereo_width.jsfx-inc
+import modules/clean_low.jsfx-inc
+
+@init
+// Keep smoothing continuous across transport starts. @block checks srate,
+// including REAPER's native per-FX oversampling rate. No internal oversampling.
+ext_noinit = 1;
+ext_nodenorm = 1; // Do not inject host anti-denormal noise into the unity path.
+rca_smoothing_rate = -1;
+rca_smoothing_ready = 0;
+hpf.rca_input_filter_reset();
+lpf.rca_input_filter_reset();
+gate.rca_gate_reset();
+compressor.rca_compressor_reset();
+pre_eq.rca_pre_eq_reset();
+preamp.rca_preamp_reset();
+power_amp.rca_power_amp_reset();
+post_eq.rca_post_eq_reset();
+cabinet.rca_cabinet_reset();
+microphone.rca_mic_pair_reset();
+stereo_width.rca_stereo_width_reset();
+clean_low.rca_clean_low_reset();
+
+@slider
+rca_global_targets();
+rca_page_visibility();
+
+@block
+rca_update_rate();
+rca_global_targets();
+hpf.rca_hpf_prepare();
+lpf.rca_lpf_prepare();
+gate.rca_gate_prepare();
+compressor.rca_compressor_prepare(p_comp_enable,p_comp_algorithm,p_comp_position,
+  p_opto_mix*0.01,p_butter_mix*0.01,p_squish_mix*0.01,
+  p_opto_peak_reduction*0.01,p_opto_response*0.01,
+  p_butter_compress*0.01,p_butter_speed*0.01,p_squish_amount*0.01,
+  p_squish_bass_bloom*0.01,srate);
+pre_eq.rca_pre_eq_prepare(p_pre_eq_enable,p_pre_eq_algorithm,
+  p_pre_eq_bass_db,p_pre_eq_bass_hz,p_pre_eq_mid_db,p_pre_eq_mid_hz,p_pre_eq_mid_q,
+  p_pre_eq_treble_db,p_pre_eq_treble_hz,p_pre_eq_trim_db,srate);
+preamp.rca_preamp_prepare(p_preamp_enable,p_preamp_filter_mode,
+  p_preamp_bass,p_preamp_bass_hz,p_preamp_mid,p_preamp_mid_hz,
+  p_preamp_treble,p_preamp_treble_hz,p_preamp_presence,p_preamp_presence_hz,
+  p_preamp_band_shift_st,p_preamp_drive_mode,p_preamp_drive_db,p_preamp_bias,p_preamp_output_db,srate);
+power_amp.rca_power_amp_prepare(p_power_enable,p_power_type,p_power_drive_db,
+  p_power_sag*0.01,p_power_recovery_ms,p_power_output_db,srate);
+post_eq.rca_post_eq_prepare(p_post_eq_enable,p_post_eq_algorithm,
+  p_post_eq_band1_db,p_post_eq_band2_db,p_post_eq_band3_db,p_post_eq_band4_db,
+  p_post_eq_band5_db,p_post_eq_band6_db,p_post_eq_shift_st,p_post_eq_trim_db,srate);
+cabinet.rca_cabinet_prepare(p_cab_enable,p_speaker_model,p_cab_enclosure,p_cab_resonance_hz,
+  p_cab_resonance_db,p_cab_high_cut_hz,p_cab_brightness_db,srate);
+microphone.rca_mic_pair_prepare();
+stereo_width.rca_stereo_width_prepare();
+clean_low.rca_clean_low_prepare();
+// All entry points currently have zero latency. Do not report invented PDC.
+pdc_delay = 0;
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+
+@sample
+rca_global_smooth();
+
+// Global dry tap is AFTER Input Gain and BEFORE every processing module.
+dry_l = spl0 * rca_input_gain;
+dry_r = spl1 * rca_input_gain;
+wet_l = dry_l;
+wet_r = dry_r;
+
+// Gate (Before Filters) -> HPF -> LPF -> Gate (After Filters) -> Pre-EQ ->
+// Compressor (Pre) -> Clean Low split -> Preamp -> Power Amp -> Clean Low rejoin ->
+// Post-EQ -> Compressor (Post) -> Cabinet -> parallel Microphones -> final Width.
+// Gate runs once at its position and owns its bypass fade.
+// Independent enables bypass each module without assigning any parameters.
+p_gate_position < 0.5 ? (
+  gate.rca_gate_process(wet_l, wet_r);
+  wet_l = gate.out_l; wet_r = gate.out_r;
+);
+// Filters own their bypass fades and sleep once fully disabled.
+hpf.rca_hpf_process(wet_l, wet_r);
+wet_l = hpf.out_l; wet_r = hpf.out_r;
+lpf.rca_lpf_process(wet_l, wet_r);
+wet_l = lpf.out_l; wet_r = lpf.out_r;
+p_gate_position >= 0.5 ? (
+  gate.rca_gate_process(wet_l, wet_r);
+  wet_l = gate.out_l; wet_r = gate.out_r;
+);
+pre_eq.rca_pre_eq_process(wet_l, wet_r);
+wet_l = pre_eq.out_l; wet_r = pre_eq.out_r;
+// Pre means before the nonlinear amplifier, with Pre-EQ shaping its input.
+compressor.position < 0.5 ? (
+  compressor.rca_compressor_process(wet_l, wet_r);
+  wet_l = compressor.out_l; wet_r = compressor.out_r;
+);
+clean_low.rca_clean_low_begin(wet_l, wet_r);
+wet_l = clean_low.out_l; wet_r = clean_low.out_r;
+preamp.rca_preamp_process(wet_l, wet_r);
+wet_l = preamp.out_l; wet_r = preamp.out_r;
+power_amp.rca_power_amp_process(wet_l, wet_r);
+wet_l = power_amp.out_l; wet_r = power_amp.out_r;
+clean_low.rca_clean_low_end(wet_l, wet_r);
+wet_l = clean_low.out_l; wet_r = clean_low.out_r;
+post_eq.rca_post_eq_process(wet_l, wet_r);
+wet_l = post_eq.out_l; wet_r = post_eq.out_r;
+compressor.position >= 0.5 ? (
+  compressor.rca_compressor_process(wet_l, wet_r);
+  wet_l = compressor.out_l; wet_r = compressor.out_r;
+);
+cabinet.rca_cabinet_process(wet_l, wet_r);
+wet_l = cabinet.out_l; wet_r = cabinet.out_r;
+microphone.rca_mic_pair_process(wet_l, wet_r);
+wet_l = microphone.out_l; wet_r = microphone.out_r;
+// Final width controls act on the stereo image created by the microphones.
+stereo_width.rca_stereo_width_process(wet_l, wet_r);
+wet_l = stereo_width.out_l; wet_r = stereo_width.out_r;
+
+// Linear crossfade; the difference form keeps identity paths bit-transparent.
+// Output Gain affects BOTH the dry and processed signal, including at 0% wet.
+spl0 = (dry_l + rca_mix * (wet_l - dry_l)) * rca_output_gain;
+spl1 = (dry_r + rca_mix * (wet_r - dry_r)) * rca_output_gain;
+
+// REAPER serializes all declared sliders, including hidden ones, natively.
+// No custom @serialize or initialization writes to parameter values are needed.

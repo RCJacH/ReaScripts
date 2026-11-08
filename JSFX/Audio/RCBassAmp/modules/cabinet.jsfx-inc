@@ -1,0 +1,51 @@
+// Procedural, linear enclosure/cone model. Designed voicings, not measured hardware.
+@init
+// Enclosure is independent of the selected single-cone voicing.
+// Tuning is the actual prewarped alignment frequency, without a preset multiplier.
+function rca_cabinet_bank_config(model enclosure resonance db cutoff brightness rate)
+instance(profile f1 f2 f3 f4 f5 f6 f7 f8 level) (
+  profile.rca_speaker_profile(model);level=1;
+  f1.rca_acoustic_cut(1,resonance,enclosure>=0.5 ? 0.541196100146197 : 0.707106781186548,rate);
+  enclosure>=0.5 ? f2.rca_acoustic_cut(1,resonance,1.306562964876377,rate)
+                : f2.rca_acoustic_identity();
+  f3.rca_acoustic_eq(1,db,resonance,0.7,rate);
+  f4.rca_acoustic_eq(1,profile.mid_db,profile.mid_hz,profile.mid_q,rate);
+  f5.rca_acoustic_eq(1,profile.breakup_db,profile.breakup_hz,profile.breakup_q,rate);
+  f6.rca_acoustic_eq(1,profile.notch_db,profile.notch_hz,profile.notch_q,rate);
+  f7.rca_acoustic_eq(2,profile.bright_db+brightness,1000,0.7,rate);
+  f8.rca_acoustic_cut(0,cutoff*profile.cut_scale,0.707106781186548,rate);
+);
+function rca_cabinet_reset() instance(ready) (ready=0;);
+function rca_cabinet_prepare(enabled model enclosure resonance db cutoff brightness rate)
+instance(ready configured_rate a b active fading warm_remaining fade fade_step wet gain
+         sleeping wake_remaining pending_enable saved_model saved_enclosure saved_resonance saved_db saved_cutoff saved_brightness)
+local(immediate waking cold changed seed) (
+  !ready || configured_rate!=max(1,rate) || !sleeping || enabled>=0.5 ? (
+  rate=max(1,rate);model=min(3,max(0,floor(model+0.5)));
+  enclosure=min(1,max(0,floor(enclosure+0.5)));
+  resonance=min(180,max(15,resonance));db=min(12,max(-12,db));
+  cutoff=min(16000,max(250,cutoff));brightness=min(12,max(-12,brightness));
+  immediate=!ready || configured_rate!=rate;waking=!immediate && sleeping && enabled>=0.5;
+  cold=sleeping && enabled<0.5;seed=immediate || waking || cold;
+  this.rca_acoustic_enable(enabled,rate,immediate,waking);
+  gain.rca_comp_ramp_set(1,rate,seed);
+  changed=model!=saved_model || enclosure!=saved_enclosure || abs(resonance-saved_resonance)>0 || abs(db-saved_db)>0
+    || abs(cutoff-saved_cutoff)>0 || abs(brightness-saved_brightness)>0;
+  immediate || waking || (!fading && changed) ? (
+    seed ? (
+      active=0;fading=0;fade=0;warm_remaining=0;
+      a.rca_cabinet_bank_config(model,enclosure,resonance,db,cutoff,brightness,rate);
+      b.rca_cabinet_bank_config(model,enclosure,resonance,db,cutoff,brightness,rate);
+    ) : (
+      active==0 ? b.rca_cabinet_bank_config(model,enclosure,resonance,db,cutoff,brightness,rate)
+                : a.rca_cabinet_bank_config(model,enclosure,resonance,db,cutoff,brightness,rate);
+      fading=1;fade=0;warm_remaining=max(1,floor(rate*0.04));
+    );
+    configured_rate=rate;fade_step=1/max(1,floor(rate*0.02));ready=1;
+    saved_model=model;saved_enclosure=enclosure;saved_resonance=resonance;saved_db=db;saved_cutoff=cutoff;saved_brightness=brightness;
+  );
+  );
+);
+function rca_cabinet_process(in_l in_r) instance(out_l out_r) (
+  this.rca_acoustic_process(in_l,in_r);
+);

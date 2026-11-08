@@ -1,0 +1,62 @@
+// ButterComp2 - Copyright (c) 2016 airwindows, MIT license.
+// See ../THIRD_PARTY_LICENSES.md. Native Output is unity (original B = 0.5).
+// Original digital-black noise is omitted; there is no output dither.
+@init
+function rca_butter_channel_reset()
+instance(apos aneg bpos bneg tpos tneg last_output) (
+  apos = aneg = bpos = bneg = tpos = tneg = 1;
+  last_output = 0;
+);
+function rca_butter_reset() instance(left right flip ready) (
+  left.rca_butter_channel_reset(); right.rca_butter_channel_reset();
+  flip = 0; ready = 0;
+);
+function rca_butter_prepare(compress speed rate immediate)
+instance(input_gain adaptation normalization ready) local(gain) (
+  compress = min(1, max(0, compress)); speed = min(1, max(0, speed));
+  gain = 10 ^ (compress * 14 / 20);
+  input_gain.rca_comp_ramp_set(gain, rate, immediate || !ready);
+  // Speed multiplies the ORIGINAL adaptation coefficient, before the native
+  // last-output divisor and sample-rate normalization. 50% is exactly native.
+  adaptation.rca_comp_ramp_set(0.012 * (compress / 135) * 2^(2*speed-1)
+                             / (rate / 44100), rate, immediate || !ready);
+  normalization.rca_comp_ramp_set((gain-1)/1.5+1, rate, immediate || !ready);
+  ready = 1;
+);
+function rca_butter_channel(x coefficient flip)
+instance(apos aneg bpos bneg tpos tneg last_output)
+local(remainder divisor pos neg pw nw cp cn total) (
+  remainder = coefficient / (1 + abs(last_output)); divisor = 1-remainder;
+  pos = max(x+1, 0); pw = min(pos/2, 1); pos *= pos;
+  tpos = tpos*divisor + pos*remainder; cp = (1/tpos)^2;
+  neg = max(-x+1, 0); nw = min(neg/2, 1); neg *= neg;
+  tneg = tneg*divisor + neg*remainder; cn = (1/tneg)^2;
+  flip ? (
+    x > 0 ? apos = apos*divisor + cp*remainder
+          : aneg = aneg*divisor + cn*remainder;
+    total = apos*pw + aneg*nw;
+  ) : (
+    x > 0 ? bpos = bpos*divisor + cp*remainder
+          : bneg = bneg*divisor + cn*remainder;
+    total = bpos*pw + bneg*nw;
+  );
+  x * total;
+);
+function rca_butter_process(in_l in_r wet correction)
+instance(input_gain adaptation normalization left right flip wet_l wet_r out_l out_r)
+local(gain coefficient norm native_l native_r) (
+  gain = input_gain.rca_comp_ramp();
+  coefficient = adaptation.rca_comp_ramp(); norm = normalization.rca_comp_ramp();
+  wet_l = left.rca_butter_channel(in_l*gain, coefficient, flip) / norm;
+  wet_r = right.rca_butter_channel(in_r*gain, coefficient, flip) / norm;
+  // Preserve native Mix feedback BEFORE applying extra makeup. The final sum
+  // is one linear blend, with correction on its processed branch only.
+  native_l = wet_l*wet + in_l*(1-wet);
+  native_r = wet_r*wet + in_r*(1-wet);
+  left.last_output = native_l; right.last_output = native_r;
+  abs(left.last_output) < 0.000000000000000000000000000001 ? left.last_output = 0;
+  abs(right.last_output) < 0.000000000000000000000000000001 ? right.last_output = 0;
+  out_l = in_l + wet*(wet_l*correction-in_l);
+  out_r = in_r + wet*(wet_r*correction-in_r);
+  flip = !flip;
+);

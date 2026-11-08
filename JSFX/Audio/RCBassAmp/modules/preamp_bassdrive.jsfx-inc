@@ -1,0 +1,68 @@
+// BassDrive - Copyright (c) 2016 airwindows, MIT. See THIRD_PARTY_LICENSES.md.
+// Fixed coefficients and A/B histories intentionally retain native rate behavior.
+@init
+function rca_bd_sine(x) local(v) (
+  v=sin(min(abs(x),1.57079633));x<0 ? -v : v;
+);
+function rca_bd_filter_config(kind)
+instance(c1 c3 p2 p3 p4 p5 x0 x1 x2 x3 x4 x5 x6 y2 y3 y4 y5 y6) (
+  kind==0 ? (
+    c1=-1.9193504547;c3=3.8387009093;
+    p2=-0.9195964462;p3=3.7538173833;p4=-5.7487775603;p5=3.9145559258;
+  ) : kind==1 ? (
+    c1=-1.1790257790;c3=2.3580515580;
+    p2=-0.6292082828;p3=2.7785843605;p4=-4.6638295236;p5=3.5142515802;
+  ) : kind==2 ? (
+    c1=-0.5141967433;c3=1.0283934866;
+    p2=-0.2828214615;p3=1.0195930909;p4=-1.9633013869;p5=2.1020162751;
+  ) : (
+    c1=1.9152966321;c3=-3.8305932641;
+    p2=-0.2828214615;p3=0.2613069963;p4=-0.8628193852;p5=0.5387164389;
+  );
+  x0=x1=x2=x3=x4=x5=x6=y2=y3=y4=y5=y6=0;
+);
+function rca_bd_filter(x)
+instance(c1 c3 p2 p3 p4 p5 x0 x1 x2 x3 x4 x5 x6 y2 y3 y4 y5 y6) (
+  x0=x1;x1=x2;x2=x3;x3=x4;x4=x5;x5=x6;x6=x;
+  y2=y3;y3=y4;y4=y5;y5=y6;
+  y6=(x0+x6)+c1*(x1+x5)-(x2+x4)+c3*x3
+     +p2*y2+p3*y3+p4*y4+p5*y5;
+  abs(y6)<0.000000000000000000000000000001 ? y6=0;
+  y6;
+);
+function rca_bd_lane_config() instance(presence treble mid bass) (
+  presence.rca_bd_filter_config(3);treble.rca_bd_filter_config(2);
+  mid.rca_bd_filter_config(1);bass.rca_bd_filter_config(0);
+);
+function rca_bd_lane_process(x pg tg mg bg)
+instance(presence treble mid bass) local(sum v) (
+  v=presence.rca_bd_filter(x*pg);sum=rca_bd_sine(v);
+  v=treble.rca_bd_filter(rca_bd_sine(x*tg)*tg);sum+=rca_bd_sine(v);
+  sum+=mid.rca_bd_filter(rca_bd_sine(x*mg)*mg);
+  sum+=bass.rca_bd_filter(rca_bd_sine(x*bg)*bg);
+  sum;
+);
+function rca_bd_reset() instance(al ar bl br flip) (
+  al.rca_bd_lane_config();ar.rca_bd_lane_config();
+  bl.rca_bd_lane_config();br.rca_bd_lane_config();flip=0;
+);
+// Inputs pg/tg/mg/bg are already mapped native gain multipliers.
+function rca_bd_sum_process(in_l in_r pg tg mg bg) instance(al ar bl br flip sum_l sum_r) (
+  flip ? (
+    sum_l=al.rca_bd_lane_process(in_l,pg,tg,mg,bg);
+    sum_r=ar.rca_bd_lane_process(in_r,pg,tg,mg,bg);
+  ) : (
+    sum_l=bl.rca_bd_lane_process(in_l,pg,tg,mg,bg);
+    sum_r=br.rca_bd_lane_process(in_r,pg,tg,mg,bg);
+  );
+  flip=!flip;
+);
+// Unextended static native API for upstream comparisons.
+function rca_bd_prepare(bass mid treble presence drive)
+instance(bg mg tg pg dg) (
+  bg=bass/4;mg=mid^2;tg=treble^3*4;pg=presence^5*8;dg=drive*2;
+);
+function rca_bd_process(in_l in_r) instance(bg mg tg pg dg sum_l sum_r out_l out_r) (
+  this.rca_bd_sum_process(in_l,in_r,pg,tg,mg,bg);
+  out_l=rca_bd_sine(sum_l*dg);out_r=rca_bd_sine(sum_r*dg);
+);

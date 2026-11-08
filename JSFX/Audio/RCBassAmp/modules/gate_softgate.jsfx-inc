@@ -1,0 +1,65 @@
+// SoftGate signal-processing port from Airwindows SoftGateProc.cpp.
+// Copyright (c) 2016 airwindows. Airwindows uses the MIT license.
+// Upstream: https://github.com/airwindows/airwindows/tree/master/plugins/WinVST/SoftGate
+// Full attribution and license: ../THIRD_PARTY_LICENSES.md.
+// The native Thresh=A^6 control is expressed as a linear threshold in dBFS.
+// Darken and Silence retain upstream's normalized 0..1 parameter meanings.
+// Dither and injected denormal noise are omitted: JSFX uses doubles and the
+// gate must preserve exact silence. There is no detector HPF or amplitude
+// envelope: the original difference detector and reconstruction are retained.
+@init
+function rca_softgate_reset()
+instance(stored_l stored_r gate out_l out_r controls_ready) (
+  stored_l = stored_r = out_l = out_r = 0;
+  gate = 1.1;
+  controls_ready=0;
+);
+
+function rca_softgate_prepare(threshold_db darken silence rate)
+instance(threshold recovery baseline invrec controls_ready saved_rate saved_threshold saved_darken saved_silence)
+local(b c) (
+  rate=max(1,rate);
+  !controls_ready || rate!=saved_rate || abs(threshold_db-saved_threshold)>0
+    || abs(darken-saved_darken)>0 || abs(silence-saved_silence)>0 ? (
+    threshold = exp(min(0, max(-120, threshold_db)) * log(10) / 20);
+    b = min(1, max(0, darken)) * 0.5;
+    c = min(1, max(0, silence));
+    recovery = b*b*b*b*b*b * 44100 / rate;
+    baseline = c*c*c*c*c*c;
+    invrec = 1 - recovery;
+    saved_rate=rate;saved_threshold=threshold_db;saved_darken=darken;saved_silence=silence;controls_ready=1;
+  );
+);
+
+function rca_softgate_process(in_l in_r)
+instance(stored_l stored_r gate threshold recovery baseline invrec out_l out_r)
+local(previous_l previous_r diff_l diff_r) (
+  previous_l = stored_l;
+  previous_r = stored_r;
+  stored_l = in_l;
+  stored_r = in_r;
+  diff_l = stored_l - previous_l;
+  diff_r = stored_r - previous_r;
+
+  gate > 0 ? gate = (gate - baseline) * invrec + baseline;
+  abs(diff_r) > threshold || abs(diff_l) > threshold ? (
+    gate = 1.1;
+  ) : (
+    gate *= invrec;
+    threshold > 0 ? (
+      gate += abs(in_l) / threshold * recovery;
+      gate += abs(in_r) / threshold * recovery;
+    );
+  );
+  gate < 0 ? gate = 0;
+
+  gate < 1 ? (
+    stored_l = previous_l + diff_l * gate;
+    stored_r = previous_r + diff_r * gate;
+    out_l = in_l * gate + stored_l * (1 - gate);
+    out_r = in_r * gate + stored_r * (1 - gate);
+  ) : (
+    out_l = in_l;
+    out_r = in_r;
+  );
+);

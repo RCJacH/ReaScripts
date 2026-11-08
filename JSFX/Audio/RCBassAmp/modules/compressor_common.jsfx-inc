@@ -1,0 +1,49 @@
+// Shared cold bypass, finite ramps and cached dB gains. All state is per instance.
+@init
+// Shared cold-bypass lifecycle. Restored enabled modules start immediately;
+// a live wake builds fresh history for 40 ms before its normal enable fade.
+function rca_bypass_reset() instance(ready) (ready=0;);
+function rca_bypass_prepare(enabled rate)
+instance(ready configured_rate requested active initial waking warm_remaining audible warmed) (
+  rate=max(1,rate);requested=enabled>=0.5;
+  initial=!ready || configured_rate!=rate;
+  waking=!initial && !active && requested;warmed=0;
+  initial ? (active=requested;warm_remaining=0;);
+  waking ? (active=1;warm_remaining=max(1,floor(rate*0.04)););
+  !requested ? warm_remaining=0;
+  audible=requested && warm_remaining<=0;
+  configured_rate=rate;ready=1;
+);
+function rca_bypass_tick(wet)
+instance(requested active warm_remaining audible warmed) (
+  warmed=0;
+  warm_remaining>0 ? (
+    warm_remaining-=1;
+    warm_remaining<=0 ? (audible=requested;warmed=requested;);
+  );
+  !requested && wet<=0 ? active=0;
+);
+function rca_comp_ramp_set(next rate immediate)
+instance(value target step remaining ready) (
+  !ready || immediate ? (
+    value = target = next; step = remaining = 0; ready = 1;
+  // EEL2 != has a 0.00001 tolerance, larger than many rate-scaled envelope
+  // coefficients. Compare an absolute difference explicitly, including tiny edits.
+  ) : abs(next-target) > 0 ? (
+    target = next; remaining = max(1, floor(rate * 0.01));
+    step = (target - value) / remaining;
+  );
+);
+function rca_comp_ramp() instance(value target step remaining) (
+  remaining > 0 ? (
+    value += step; remaining -= 1;
+    remaining == 0 ? value = target;
+  );
+  value;
+);
+// Do not recompute a dB conversion on every unchanged audio block.
+function rca_comp_gain_set(db rate immediate) instance(ready saved_db) (
+  !ready || immediate || abs(db-saved_db)>0 ? (
+    saved_db=db;this.rca_comp_ramp_set(10^(db/20),rate,immediate);
+  );
+);

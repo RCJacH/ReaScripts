@@ -1,0 +1,82 @@
+// Linear mic profiles and broad, finite-floor source/mic directivity.
+@init
+// Explicit polar assumptions; these are profile choices, not transducer laws.
+function rca_microphone_profile(model)
+instance(alpha body_db presence_hz presence_db rolloff aperture off_axis_db) (
+  alpha=1;body_db=0;presence_hz=3500;presence_db=0;rolloff=0;aperture=0.006;off_axis_db=0;
+  model==1 ? (
+    // Generic tight low end and forward upper mids, audible below cone rolloff.
+    alpha=0.5;body_db=-2;presence_hz=1800;presence_db=3.5;
+    rolloff=11000;aperture=0.012;off_axis_db=6;
+  ) : model==2 ? (
+    // Broad mid detail and an open top rather than an almost inaudible 6 kHz bump.
+    alpha=0.5;presence_hz=600;presence_db=2;
+    rolloff=18000;aperture=0.009;off_axis_db=4;
+  ) : model==3 ? (
+    // Low-frequency body and a softened upper-mid response.
+    alpha=0;body_db=2.5;presence_hz=1500;presence_db=-3.5;
+    rolloff=6500;aperture=0.018;off_axis_db=8;
+  );
+);
+function rca_microphone_bank_config(model position angle distance source_model rate)
+instance(profile source f1 f2 f3 f4 f5 f6 f7 f8 level proximity_db beam_hz)
+local(p d theta cosine sine gradient radial source_sin beam_sin polar distance_db) (
+  profile.rca_microphone_profile(model);source.rca_speaker_profile(source_model);
+  p=position*0.01;d=distance*0.01;theta=angle*$pi/180;cosine=cos(theta);sine=sin(theta);
+  gradient=1-profile.alpha;
+  // Finite-source pressure-gradient approximation, neutral at 5 cm, bounded +/-6 dB.
+  proximity_db=min(6,max(-6,6*gradient*log(0.08/(d+0.03))/log(2)))*cosine;
+  // Share the existing shelf between fixed mic body and distance proximity.
+  f1.rca_acoustic_eq(0,profile.body_db+proximity_db,150,0.7,rate);
+  f2.rca_acoustic_eq(1,profile.presence_db,profile.presence_hz,0.7,rate);
+  f3.rca_acoustic_eq(2,-(4+4*gradient)*p^1.5,2000,0.7,rate);
+  f4.rca_acoustic_eq(1,-(1+3*p)*p,source.breakup_hz,0.85,rate);
+  // Soft near-field source angle plus mic tilt. No Bessel nulls are synthesized.
+  radial=p*source.radius;source_sin=radial/sqrt(d*d+source.radius^2+radial*radial);
+  beam_sin=min(1,sqrt(source_sin^2+0.35*sine*sine));
+  // D ~= 1/sqrt(1+x*x/4) has the piston's small-x curvature. A -12 dB
+  // shelf floor softens its asymptote for close-miked, flexible cones.
+  beam_hz=343*sqrt(1-0.25^2)/($pi*source.radius*max(0.000001,beam_sin));
+  beam_sin>0.000001 ? f5.rca_acoustic_shelf(20*log(0.25)/log(10),beam_hz,rate)
+                    : f5.rca_acoustic_identity();
+  f6.rca_acoustic_shelf(-profile.off_axis_db*sine*sine,
+    343/(2*$pi*profile.aperture*(0.35+0.65*sine)),rate);
+  // Residual direct-sound spectral change; free-field 1/r loss is normalized out.
+  distance_db=min(1,max(-3,-0.8*log(d/0.05)/log(2)));
+  f7.rca_acoustic_shelf(distance_db,6000,rate);
+  profile.rolloff>0 ? f8.rca_acoustic_cut(0,profile.rolloff,0.707106781186548,rate)
+                    : f8.rca_acoustic_identity();
+  polar=profile.alpha+gradient*cosine;level=0.4+0.6*polar;
+);
+function rca_microphone_reset() instance(ready) (ready=0;);
+function rca_microphone_prepare(enabled model position angle distance trim source_model rate)
+instance(ready configured_rate a b active fading warm_remaining fade fade_step wet gain
+         sleeping wake_remaining pending_enable saved_model saved_position saved_angle saved_distance saved_source)
+local(immediate waking cold changed seed) (
+  !ready || configured_rate!=max(1,rate) || !sleeping || enabled>=0.5 ? (
+  rate=max(1,rate);model=min(3,max(0,floor(model+0.5)));source_model=min(3,max(0,floor(source_model+0.5)));
+  position=min(100,max(0,position));angle=min(90,max(0,angle));distance=min(100,max(2,distance));
+  immediate=!ready || configured_rate!=rate;waking=!immediate && sleeping && enabled>=0.5;
+  cold=sleeping && enabled<0.5;seed=immediate || waking || cold;
+  this.rca_acoustic_enable(enabled,rate,immediate,waking);
+  gain.rca_comp_gain_set(min(12,max(-12,trim)),rate,seed);
+  changed=model!=saved_model || abs(position-saved_position)>0 || abs(angle-saved_angle)>0
+    || abs(distance-saved_distance)>0 || source_model!=saved_source;
+  immediate || waking || (!fading && changed) ? (
+    seed ? (
+      active=0;fading=0;fade=0;warm_remaining=0;
+      a.rca_microphone_bank_config(model,position,angle,distance,source_model,rate);
+      b.rca_microphone_bank_config(model,position,angle,distance,source_model,rate);
+    ) : (
+      active==0 ? b.rca_microphone_bank_config(model,position,angle,distance,source_model,rate)
+                : a.rca_microphone_bank_config(model,position,angle,distance,source_model,rate);
+      fading=1;fade=0;warm_remaining=max(1,floor(rate*0.04));
+    );
+    configured_rate=rate;fade_step=1/max(1,floor(rate*0.02));ready=1;
+    saved_model=model;saved_position=position;saved_angle=angle;saved_distance=distance;saved_source=source_model;
+  );
+  );
+);
+function rca_microphone_process(in_l in_r) instance(out_l out_r) (
+  this.rca_acoustic_process(in_l,in_r);
+);

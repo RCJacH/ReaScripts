@@ -1,0 +1,43 @@
+// Original linked-stereo optical-style leveler. No lookahead or audio filter.
+@init
+function rca_opto_reset() instance(power reduction memory ready) (
+  power = reduction = memory = ready = 0;
+);
+function rca_opto_prepare(amount response rate immediate)
+instance(threshold slope detector attack release_fast release_slow charge discharge ready)
+local(fast slow) (
+  amount = min(1,max(0,amount)); response = min(1,max(0,response));
+  threshold.rca_comp_ramp_set(-8-28*amount,rate,immediate || !ready);
+  slope.rca_comp_ramp_set(1-1/(1+7*amount),rate,immediate || !ready);
+  detector.rca_comp_ramp_set(1-exp(-1/(rate*(0.012+0.018*response))),rate,immediate || !ready);
+  attack.rca_comp_ramp_set(1-exp(-1/(rate*(0.004+0.026*response))),rate,immediate || !ready);
+  fast = 0.08+0.32*response; slow = 0.6+2.4*response;
+  release_fast.rca_comp_ramp_set(1-exp(-1/(rate*fast)),rate,immediate || !ready);
+  release_slow.rca_comp_ramp_set(1-exp(-1/(rate*slow)),rate,immediate || !ready);
+  charge.rca_comp_ramp_set(1-exp(-1/(rate*(0.12+0.28*response))),rate,immediate || !ready);
+  discharge.rca_comp_ramp_set(1-exp(-1/(rate*(0.8+2.2*response))),rate,immediate || !ready);
+  ready = 1;
+);
+function rca_opto_process(in_l in_r wet correction)
+instance(power reduction memory threshold slope detector attack release_fast release_slow charge discharge wet_l wet_r out_l out_r)
+local(t s det a rf rs ch dis level over wanted history release gain) (
+  t = threshold.rca_comp_ramp(); s = slope.rca_comp_ramp();
+  det = detector.rca_comp_ramp(); a = attack.rca_comp_ramp();
+  rf = release_fast.rca_comp_ramp(); rs = release_slow.rca_comp_ramp();
+  ch = charge.rca_comp_ramp(); dis = discharge.rca_comp_ramp();
+  power += det*(max(in_l*in_l,in_r*in_r)-power);
+  power < 0.000000000000000000000000000001 ? power = 0;
+  level = 10*log10(max(power,0.000000000000000000000000000001)); over = level-t;
+  // Six dB quadratic soft knee, continuous in value and first derivative.
+  wanted = over <= -3 ? 0 : over >= 3 ? over*s : (over+3)^2*s/12;
+  history = min(1,reduction/18);
+  memory += (history > memory ? ch : dis)*(history-memory);
+  // Sustained, deep reduction charges the slow recovery component.
+  release = rf*(1-memory)+rs*memory;
+  reduction += (wanted > reduction ? a : release)*(wanted-reduction);
+  reduction < 0.000000000000001 ? reduction = 0;
+  gain = 10^(-reduction/20);
+  wet_l = in_l*gain; wet_r = in_r*gain;
+  out_l = in_l + wet*(wet_l*correction-in_l);
+  out_r = in_r + wet*(wet_r*correction-in_r);
+);

@@ -1,0 +1,41 @@
+// Final frequency-dependent M/S width. The Mid signal is never filtered.
+@init
+function rca_stereo_width_reset() instance(ready) (ready=0;);
+function rca_stereo_width_prepare()
+instance(ready configured_rate wet sleeping wake_remaining pending_enable
+         alpha1 alpha2 low high z1 z2 saved_frequency saved_span)
+local(rate immediate waking seed) (
+  !ready || configured_rate!=max(1,srate) || !sleeping || p_width_enable>=0.5 ? (
+  rate=max(1,srate);immediate=!ready || configured_rate!=rate;
+  waking=!immediate && sleeping && p_width_enable>=0.5;
+  seed=immediate || waking || sleeping;
+  this.rca_acoustic_enable(p_width_enable,rate,immediate,waking);
+  low.rca_comp_ramp_set(min(2,max(-2,p_width_low*0.01)),rate,seed);
+  high.rca_comp_ramp_set(min(2,max(-2,p_width_high*0.01)),rate,seed);
+  this.rca_split_prepare(rate,seed);
+  seed ? z1=z2=0;
+  configured_rate=rate;ready=1;
+  );
+);
+function rca_stereo_width_process(in_l in_r)
+instance(ready configured_rate wet sleeping wake_remaining pending_enable
+         alpha1 alpha2 low high z1 z2 out_l out_r)
+local(side v lp1 lp2 l h w delta) (
+  wet.value>0 || wet.target>0 || wake_remaining>0 ? (
+    sleeping=0;side=(in_l-in_r)*0.5;
+    // Two parallel first-order TPT lowpasses. Smoothed alpha remains in (0,1),
+    // preserving pole stability while frequency and transition span change.
+    v=(side-z1)*alpha1.rca_comp_ramp();lp1=z1+v;z1=lp1+v;
+    v=(side-z2)*alpha2.rca_comp_ramp();lp2=z2+v;z2=lp2+v;
+    abs(z1)<0.000000000000000000000000000001 ? z1=0;
+    abs(z2)<0.000000000000000000000000000001 ? z2=0;
+    l=low.rca_comp_ramp();h=high.rca_comp_ramp();
+    delta=(h-1)*side+(l-h)*(lp1+lp2)*0.5;
+    wake_remaining>0 ? (
+      wake_remaining-=1;
+      wake_remaining<=0 ? wet.rca_comp_ramp_set(pending_enable,configured_rate,0);
+    );
+    w=wet.rca_comp_ramp();out_l=in_l+w*delta;out_r=in_r-w*delta;
+    w<=0 && !pending_enable ? sleeping=1;
+  ) : (sleeping=1;out_l=in_l;out_r=in_r;);
+);

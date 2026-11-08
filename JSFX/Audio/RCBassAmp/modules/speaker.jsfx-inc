@@ -1,0 +1,26 @@
+// Generic single-cone voicings, not measured commercial speakers or arrays.
+@init
+function rca_speaker_profile(model)
+instance(radius mid_hz mid_db mid_q breakup_hz breakup_db breakup_q
+         notch_hz notch_db notch_q cut_scale bright_db) (
+  // Neutral: no cone modes; the user's high cut still acts.
+  radius=0.105;mid_hz=500;mid_db=0;mid_q=0.7;
+  breakup_hz=3000;breakup_db=0;breakup_q=0.9;
+  notch_hz=5000;notch_db=0;notch_q=1.2;cut_scale=1;bright_db=0;
+  model==1 ? (
+    // Full: larger effective cone, low-mid body and softer upper response.
+    radius=0.165;mid_hz=160;mid_db=4;mid_q=0.6;
+    breakup_hz=1700;breakup_db=1.5;notch_hz=3300;notch_db=-2.8;
+    cut_scale=0.8;bright_db=-2.5;
+  ) : model==2 ? (
+    // Scooped: leaner low mids, presence and more upper extension.
+    mid_hz=400;mid_db=-2;
+    breakup_hz=2500;breakup_db=2.5;notch_hz=5000;notch_db=-2;
+    cut_scale=1.2;bright_db=0.5;
+  ) : model==3 ? (
+    // Focused: broad midrange body and damped upper breakup.
+    mid_hz=950;mid_db=3.5;
+    breakup_hz=2100;breakup_db=3;notch_hz=4200;notch_db=-3;
+    cut_scale=0.9;bright_db=-1;
+  );
+);

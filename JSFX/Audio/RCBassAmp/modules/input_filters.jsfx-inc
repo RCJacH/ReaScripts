@@ -1,0 +1,176 @@
+// Shared linear Butterworth HPF/LPF building blocks. No Airwindows DSP is used.
+// Fixed coefficients while a bank runs; manual edits crossfade two banks.
+// Independent stereo history, double-precision EEL2 arithmetic, no added noise.
+@init
+function rca_bw_section_config(g highpass first_order q)
+instance(b0 b1 b2 a1 a2) local(norm) (
+  first_order ? (
+    norm = 1 / (1 + g);
+    b0 = highpass ? norm : g * norm;
+    b1 = highpass ? -b0 : b0;
+    b2 = 0;
+    a1 = (g - 1) * norm;
+    a2 = 0;
+  ) : (
+    norm = 1 / (1 + g / q + g * g);
+    b0 = highpass ? norm : g * g * norm;
+    b1 = highpass ? -2 * b0 : 2 * b0;
+    b2 = b0;
+    a1 = 2 * (g * g - 1) * norm;
+    a2 = (1 - g / q + g * g) * norm;
+  );
+);
+
+function rca_bw_section_identity() instance(b0 b1 b2 a1 a2) (
+  b0 = 1; b1 = b2 = a1 = a2 = 0;
+);
+
+function rca_bw_section_reset()
+instance(x1_l x2_l y1_l y2_l x1_r x2_r y1_r y2_r) (
+  x1_l = x2_l = y1_l = y2_l = 0;
+  x1_r = x2_r = y1_r = y2_r = 0;
+);
+
+function rca_bw_section_process(in_l in_r)
+instance(b0 b1 b2 a1 a2 x1_l x2_l y1_l y2_l x1_r x2_r y1_r y2_r out_l out_r) (
+  // Flush only values below -600 dBFS to prevent subnormal arithmetic.
+  abs(in_l) < 0.000000000000000000000000000001 ? in_l = 0;
+  abs(in_r) < 0.000000000000000000000000000001 ? in_r = 0;
+  out_l = b0 * in_l + b1 * x1_l + b2 * x2_l - a1 * y1_l - a2 * y2_l;
+  out_r = b0 * in_r + b1 * x1_r + b2 * x2_r - a1 * y1_r - a2 * y2_r;
+  abs(out_l) < 0.000000000000000000000000000001 ? out_l = 0;
+  abs(out_r) < 0.000000000000000000000000000001 ? out_r = 0;
+  x2_l = x1_l; x1_l = in_l; y2_l = y1_l; y1_l = out_l;
+  x2_r = x1_r; x1_r = in_r; y2_r = y1_r; y1_r = out_r;
+);
+
+function rca_bw_bank_config(frequency slope highpass rate) instance(s1 s2 second_active) local(g) (
+  second_active=slope>=1.5;
+  // Bilinear-transform prewarping makes the selected corner exactly -3 dB.
+  g = tan($pi * frequency / rate);
+  slope < 0.5 ? (
+    s1.rca_bw_section_config(g, highpass, 1, 1);
+    s2.rca_bw_section_identity();
+  ) : slope < 1.5 ? (
+    s1.rca_bw_section_config(g, highpass, 0, 0.7071067811865476);
+    s2.rca_bw_section_identity();
+  ) : (
+    // A fourth-order Butterworth needs different Qs, not two Q=0.707 stages.
+    s1.rca_bw_section_config(g, highpass, 0, 0.541196100146197);
+    s2.rca_bw_section_config(g, highpass, 0, 1.306562964876377);
+  );
+);
+
+function rca_bw_bank_reset() instance(s1 s2) (
+  s1.rca_bw_section_reset();
+  s2.rca_bw_section_reset();
+);
+
+function rca_bw_bank_process(in_l in_r) instance(s1 s2 second_active out_l out_r) (
+  s1.rca_bw_section_process(in_l, in_r);
+  second_active ? (
+    s2.rca_bw_section_process(s1.out_l,s1.out_r);out_l=s2.out_l;out_r=s2.out_r;
+  ) : (out_l=s1.out_l;out_r=s1.out_r;);
+);
+
+function rca_input_filter_reset() instance(ready bypass) (
+  // Explicit lifecycle reset. Cold wakes separately rebuild the filter banks.
+  ready = 0;bypass.rca_bypass_reset();
+);
+
+function rca_input_filter_prepare_active(frequency slope enabled highpass rate)
+instance(ready configured_rate current_hz current_slope next_hz next_slope
+         active_bank fading fade fade_step wet wet_target wet_step a b)
+local(hz order actual_rate) (
+  actual_rate = max(1, rate);
+  hz = min(max(1, frequency), 0.49 * actual_rate);
+  order = min(2, max(0, floor(slope + 0.5)));
+  wet_target = enabled >= 0.5;
+  !ready || configured_rate != actual_rate ? (
+    configured_rate = actual_rate;
+    current_hz = hz; current_slope = order;
+    active_bank = 0; fading = 0; fade = 0;
+    fade_step = 1 / max(1, floor(0.020 * actual_rate + 0.5));
+    wet_step = 1 / max(1, floor(0.010 * actual_rate + 0.5));
+    // A restored enabled filter starts enabled; no project-load fade from Off.
+    wet = wet_target;
+    a.rca_bw_bank_config(hz, order, highpass, actual_rate);
+    b.rca_bw_bank_config(hz, order, highpass, actual_rate);
+    a.rca_bw_bank_reset();
+    b.rca_bw_bank_reset();
+    ready = 1;
+  ) : !fading && (abs(hz - current_hz) > 0.000000001 || order != current_slope) ? (
+    next_hz = hz; next_slope = order;
+    // Old output histories can excite the new poles on a large cutoff drop.
+    // Start the destination bank from zero while the active bank continues;
+    // the 20 ms output crossfade masks the change without transferring that
+    // incompatible initial condition into the new filter.
+    active_bank < 0.5 ? (
+      b.rca_bw_bank_config(hz, order, highpass, actual_rate);
+      b.rca_bw_bank_reset();
+    ) : (
+      a.rca_bw_bank_config(hz, order, highpass, actual_rate);
+      a.rca_bw_bank_reset();
+    );
+    fade = 0; fading = 1;
+  );
+  // While a fade runs its coefficients stay fixed. Further edits are picked
+  // up from the latest slider values on the next @block after it completes.
+);
+
+function rca_input_filter_process_active(in_l in_r)
+instance(a b active_bank fading fade fade_step wet wet_target wet_step
+         current_hz current_slope next_hz next_slope out_l out_r)
+local(filtered_l filtered_r) (
+  // Called only while enabled, fading out or warming after a cold wake.
+  active_bank < 0.5 ? (
+    a.rca_bw_bank_process(in_l, in_r);
+    filtered_l = a.out_l; filtered_r = a.out_r;
+    fading ? (
+      b.rca_bw_bank_process(in_l, in_r);
+      filtered_l += fade * (b.out_l - filtered_l);
+      filtered_r += fade * (b.out_r - filtered_r);
+    );
+  ) : (
+    b.rca_bw_bank_process(in_l, in_r);
+    filtered_l = b.out_l; filtered_r = b.out_r;
+    fading ? (
+      a.rca_bw_bank_process(in_l, in_r);
+      filtered_l += fade * (a.out_l - filtered_l);
+      filtered_r += fade * (a.out_r - filtered_r);
+    );
+  );
+  fading ? (
+    fade += fade_step;
+    fade >= 1 ? (
+      active_bank = 1 - active_bank;
+      current_hz = next_hz; current_slope = next_slope;
+      fading = 0;
+    );
+  );
+  wet < wet_target ? wet = min(wet_target, wet + wet_step);
+  wet > wet_target ? wet = max(wet_target, wet - wet_step);
+  // Exact bypass; no clipping or saturation, including signals above 0 dBFS.
+  wet <= 0 ? (
+    out_l = in_l; out_r = in_r;
+  ) : wet >= 1 ? (
+    out_l = filtered_l; out_r = filtered_r;
+  ) : (
+    out_l = in_l + wet * (filtered_l - in_l);
+    out_r = in_r + wet * (filtered_r - in_r);
+  );
+);
+
+// Settled bypass skips all core DSP and defers control preparation until wake.
+function rca_input_filter_prepare(frequency slope enabled highpass rate) instance(ready bypass) (
+  bypass.rca_bypass_prepare(enabled,rate);
+  bypass.initial || bypass.waking ? ready=0;
+  bypass.active || bypass.initial ? this.rca_input_filter_prepare_active(frequency,slope,bypass.audible,highpass,rate);
+);
+function rca_input_filter_process(in_l in_r) instance(bypass wet wet_target out_l out_r) (
+  bypass.active ? (
+    this.rca_input_filter_process_active(in_l,in_r);
+    bypass.rca_bypass_tick(wet);
+    bypass.warmed ? (wet_target=1;);
+  ) : (out_l=in_l;out_r=in_r;);
+);

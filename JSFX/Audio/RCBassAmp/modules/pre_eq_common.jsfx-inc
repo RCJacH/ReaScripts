@@ -1,0 +1,23 @@
+// Transposed direct form II, stereo. Airwindows cores retain this operation order.
+@init
+function rca_eq_biquad_reset() instance(z1_l z2_l z1_r z2_r) (
+  z1_l=z2_l=z1_r=z2_r=0;
+);
+function rca_eq_biquad_process(in_l in_r)
+instance(b0 b1 b2 a1 a2 z1_l z2_l z1_r z2_r out_l out_r) (
+  out_l=in_l*b0+z1_l;
+  z1_l=in_l*b1-out_l*a1+z2_l;z2_l=in_l*b2-out_l*a2;
+  out_r=in_r*b0+z1_r;
+  z1_r=in_r*b1-out_r*a1+z2_r;z2_r=in_r*b2-out_r*a2;
+  abs(z1_l)<0.000000000000000000000000000001 ? z1_l=0;
+  abs(z2_l)<0.000000000000000000000000000001 ? z2_l=0;
+  abs(z1_r)<0.000000000000000000000000000001 ? z1_r=0;
+  abs(z2_r)<0.000000000000000000000000000001 ? z2_r=0;
+);
+function rca_eq_lowpass(frequency q rate)
+instance(b0 b1 b2 a1 a2) local(k norm) (
+  k=tan($pi*frequency/rate);norm=1/(1+k/q+k*k);
+  b0=k*k*norm;b1=2*b0;b2=b0;
+  a1=2*(k*k-1)*norm;a2=(1-k/q+k*k)*norm;
+  this.rca_eq_biquad_reset();
+);

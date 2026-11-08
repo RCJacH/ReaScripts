@@ -1,0 +1,117 @@
+// Nonlinear Preamp controller; state belongs entirely to the caller's namespace.
+@init
+function rca_preamp_band_set(control exponent scale rate immediate)
+instance(ready saved_control) (
+  control=min(1,max(0,control));
+  !ready || immediate || abs(control-saved_control)>0 ? (
+    saved_control=control;
+    this.rca_comp_ramp_set((exponent==1 ? control : control^exponent)*scale,rate,immediate);
+  );
+);
+function rca_preamp_bank_config(mode bh mh th ph rate) instance(selected native tune) (
+  selected=mode;
+  mode==0 ? native.rca_bd_reset() : tune.rca_preamp_tune_config(bh,mh,th,ph,rate);
+);
+function rca_preamp_bank_process(in_l in_r pg tg mg bg) instance(selected native tune sum_l sum_r) (
+  selected==0 ? (
+    native.rca_bd_sum_process(in_l,in_r,pg,tg,mg,bg);sum_l=native.sum_l;sum_r=native.sum_r;
+  ) : (
+    tune.rca_preamp_tune_process(in_l,in_r,pg,tg,mg,bg);sum_l=tune.sum_l;sum_r=tune.sum_r;
+  );
+);
+function rca_preamp_reset() instance(ready bypass) (ready=0;bypass.rca_bypass_reset(););
+function rca_preamp_prepare_active(enabled filter_mode bass bh mid mh treble th presence ph shift drive_mode drive_db bias output_db rate)
+instance(ready configured_rate fa fb active_filter filter_fading filter_fade fade_step
+         da db active_drive drive_fading drive_fade saved_mode saved_bh saved_mh saved_th saved_ph saved_drive
+         bg mg tg pg drive bias_ramp output wet saved_shift shift_factor)
+local(immediate factor changed) (
+  rate=max(1,rate);filter_mode=filter_mode>=0.5;drive_mode=min(3,max(0,floor(drive_mode+0.5)));
+  immediate=!ready || configured_rate!=rate;shift=min(12,max(-24,shift));
+  immediate || abs(shift-saved_shift)>0 ? (saved_shift=shift;shift_factor=2^(shift/12););
+  factor=shift_factor;
+  bh=min(rate*0.45,max(10,bh*factor));mh=min(rate*0.45,max(10,mh*factor));
+  th=min(rate*0.45,max(10,th*factor));ph=min(rate*0.45,max(10,ph*factor));
+  filter_mode==0 ? (bh=mh=th=ph=0;);
+  bg.rca_preamp_band_set(bass,1,0.25,rate,immediate);
+  mg.rca_preamp_band_set(mid,2,1,rate,immediate);
+  tg.rca_preamp_band_set(treble,3,4,rate,immediate);
+  pg.rca_preamp_band_set(presence,5,8,rate,immediate);
+  drive.rca_comp_gain_set(min(24,max(-12,drive_db)),rate,immediate);
+  bias_ramp.rca_comp_ramp_set(min(1,max(-1,bias)),rate,immediate);
+  output.rca_comp_gain_set(min(12,max(-24,output_db)),rate,immediate);
+  wet.rca_comp_ramp_set(enabled>=0.5,rate,immediate);
+  changed=filter_mode!=saved_mode || abs(bh-saved_bh)>0 || abs(mh-saved_mh)>0
+    || abs(th-saved_th)>0 || abs(ph-saved_ph)>0;
+  immediate || (!filter_fading && changed) ? (
+    immediate ? (
+      active_filter=0;filter_fading=0;filter_fade=0;
+      fa.rca_preamp_bank_config(filter_mode,bh,mh,th,ph,rate);
+      fb.rca_preamp_bank_config(filter_mode,bh,mh,th,ph,rate);
+    ) : (
+      active_filter==0 ? fb.rca_preamp_bank_config(filter_mode,bh,mh,th,ph,rate)
+                       : fa.rca_preamp_bank_config(filter_mode,bh,mh,th,ph,rate);
+      filter_fading=1;filter_fade=0;
+    );
+    saved_mode=filter_mode;saved_bh=bh;saved_mh=mh;saved_th=th;saved_ph=ph;
+  );
+  immediate || (!drive_fading && drive_mode!=saved_drive) ? (
+    immediate ? (
+      active_drive=0;drive_fading=0;drive_fade=0;
+      da.rca_preamp_drive_config(drive_mode,rate);db.rca_preamp_drive_config(drive_mode,rate);
+    ) : (
+      active_drive==0 ? db.rca_preamp_drive_config(drive_mode,rate) : da.rca_preamp_drive_config(drive_mode,rate);
+      drive_fading=1;drive_fade=0;
+    );
+    saved_drive=drive_mode;
+  );
+  da.rca_preamp_drive_level(drive_db,rate,immediate);
+  db.rca_preamp_drive_level(drive_db,rate,immediate);
+  immediate ? fade_step=1/max(1,floor(rate*0.02));configured_rate=rate;ready=1;
+);
+function rca_preamp_process_active(in_l in_r)
+instance(fa fb active_filter filter_fading filter_fade fade_step da db active_drive drive_fading drive_fade
+         bg mg tg pg drive bias_ramp output wet out_l out_r)
+local(b m t p d bias g w x y sx sy) (
+  b=bg.rca_comp_ramp();m=mg.rca_comp_ramp();t=tg.rca_comp_ramp();p=pg.rca_comp_ramp();
+  d=drive.rca_comp_ramp();bias=bias_ramp.rca_comp_ramp();g=output.rca_comp_ramp();w=wet.rca_comp_ramp();
+  active_filter==0 ? (
+    fa.rca_preamp_bank_process(in_l,in_r,p,t,m,b);x=fa.sum_l;y=fa.sum_r;
+  ) : (
+    fb.rca_preamp_bank_process(in_l,in_r,p,t,m,b);x=fb.sum_l;y=fb.sum_r;
+  );
+  filter_fading ? (
+    active_filter==0 ? fb.rca_preamp_bank_process(in_l,in_r,p,t,m,b) : fa.rca_preamp_bank_process(in_l,in_r,p,t,m,b);
+    filter_fade=min(1,filter_fade+fade_step);
+    active_filter==0 ? (x+=filter_fade*(fb.sum_l-x);y+=filter_fade*(fb.sum_r-y);)
+                     : (x+=filter_fade*(fa.sum_l-x);y+=filter_fade*(fa.sum_r-y););
+    filter_fade>=1 ? (active_filter=1-active_filter;filter_fading=0;);
+  );
+  x*=d;y*=d;
+  sx=x;sy=y;
+  active_drive==0 ? da.rca_preamp_drive_process(x,y,bias) : db.rca_preamp_drive_process(x,y,bias);
+  active_drive==0 ? (x=da.out_l;y=da.out_r;) : (x=db.out_l;y=db.out_r;);
+  drive_fading ? (
+    active_drive==0 ? db.rca_preamp_drive_process(sx,sy,bias) : da.rca_preamp_drive_process(sx,sy,bias);
+    drive_fade=min(1,drive_fade+fade_step);
+    active_drive==0 ? (x+=drive_fade*(db.out_l-x);y+=drive_fade*(db.out_r-y);)
+                    : (x+=drive_fade*(da.out_l-x);y+=drive_fade*(da.out_r-y););
+    drive_fade>=1 ? (active_drive=1-active_drive;drive_fading=0;);
+  );
+  out_l=in_l+w*(x*g-in_l);out_r=in_r+w*(y*g-in_r);
+);
+
+// Settled bypass skips all core DSP and defers control preparation until wake.
+function rca_preamp_prepare(enabled filter_mode bass bh mid mh treble th presence ph shift drive_mode drive_db
+    bias output_db rate
+) instance(ready bypass) (
+  bypass.rca_bypass_prepare(enabled,rate);
+  bypass.initial || bypass.waking ? ready=0;
+  bypass.active || bypass.initial ? this.rca_preamp_prepare_active(bypass.audible,filter_mode,bass,bh,mid,mh,treble,th,presence,ph,shift,drive_mode,drive_db,bias,output_db,rate);
+);
+function rca_preamp_process(in_l in_r) instance(bypass wet out_l out_r) (
+  bypass.active ? (
+    this.rca_preamp_process_active(in_l,in_r);
+    bypass.rca_bypass_tick(wet.value);
+    bypass.warmed ? (wet.rca_comp_ramp_set(1,bypass.configured_rate,0););
+  ) : (out_l=in_l;out_r=in_r;);
+);

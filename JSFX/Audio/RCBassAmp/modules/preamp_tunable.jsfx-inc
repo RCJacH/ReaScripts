@@ -1,0 +1,36 @@
+// Four overlapping full-rate band-pass branches, preserving native nonlinear order.
+// Two cascaded constant-peak RBJ bandpasses per branch; not crossover partitions.
+@init
+function rca_preamp_bp_config(hz q rate)
+instance(b0 b1 b2 a1 a2) local(w alpha a0) (
+  w=2*$pi*hz/rate;alpha=sin(w)/(2*q);a0=1+alpha;
+  b0=alpha/a0;b1=0;b2=-b0;a1=-2*cos(w)/a0;a2=(1-alpha)/a0;
+  this.rca_eq_biquad_reset();
+);
+function rca_preamp_tune_branch_config(hz q peak rate) instance(s1 s2 gain) (
+  s1.rca_preamp_bp_config(hz,q,rate);s2.rca_preamp_bp_config(hz,q,rate);gain=peak;
+);
+function rca_preamp_tune_branch_process(in_l in_r) instance(s1 s2 gain out_l out_r) (
+  s1.rca_eq_biquad_process(in_l,in_r);s2.rca_eq_biquad_process(s1.out_l,s1.out_r);
+  out_l=s2.out_l*gain;out_r=s2.out_r*gain;
+);
+function rca_preamp_tune_config(bass_hz mid_hz treble_hz presence_hz rate)
+instance(bass mid treble presence) (
+  // Qs reproduce approximate native fractional widths; peaks measured from
+  // native fixed filters at 44.1 kHz, before nonlinear stages/Amount mappings.
+  bass.rca_preamp_tune_branch_config(bass_hz,0.2734,94.95681,rate);
+  mid.rca_preamp_tune_branch_config(mid_hz,0.2081,37.41975,rate);
+  treble.rca_preamp_tune_branch_config(treble_hz,0.6759,9.627045,rate);
+  presence.rca_preamp_tune_branch_config(presence_hz,1.0496,21.461916,rate);
+);
+function rca_preamp_tune_process(in_l in_r pg tg mg bg)
+instance(bass mid treble presence sum_l sum_r) (
+  presence.rca_preamp_tune_branch_process(in_l*pg,in_r*pg);
+  sum_l=rca_bd_sine(presence.out_l);sum_r=rca_bd_sine(presence.out_r);
+  treble.rca_preamp_tune_branch_process(rca_bd_sine(in_l*tg)*tg,rca_bd_sine(in_r*tg)*tg);
+  sum_l+=rca_bd_sine(treble.out_l);sum_r+=rca_bd_sine(treble.out_r);
+  mid.rca_preamp_tune_branch_process(rca_bd_sine(in_l*mg)*mg,rca_bd_sine(in_r*mg)*mg);
+  sum_l+=mid.out_l;sum_r+=mid.out_r;
+  bass.rca_preamp_tune_branch_process(rca_bd_sine(in_l*bg)*bg,rca_bd_sine(in_r*bg)*bg);
+  sum_l+=bass.out_l;sum_r+=bass.out_r;
+);

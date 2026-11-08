@@ -1,0 +1,83 @@
+// Post-EQ controller. Import pre_eq_common/parametric and both Post-EQ cores first.
+// Fixed coefficients: warm destination 40 ms, then crossfade 20 ms. No unstable interpolation.
+@init
+function rca_post_eq_bank_config(algorithm sub bass low_mid mid high_mid treble shift rate)
+instance(selected neutral standard pear) (
+  selected=algorithm;
+  neutral=sub==0 && bass==0 && low_mid==0 && mid==0 && high_mid==0 && treble==0;
+  selected==0 ? standard.rca_post_standard_prepare(sub,bass,low_mid,mid,high_mid,treble,shift,rate)
+              : pear.rca_post_pear_prepare(sub,bass,low_mid,mid,high_mid,treble,rate);
+);
+function rca_post_eq_bank_process(in_l in_r)
+instance(selected neutral standard pear out_l out_r) (
+  // Neutral reconstruction is identity. Edits configure/warm a fresh bank before use.
+  neutral ? (out_l=in_l;out_r=in_r;) : selected==0 ? (
+    standard.rca_post_standard_process(in_l,in_r);
+    out_l=standard.out_l;out_r=standard.out_r;
+  ) : (
+    pear.rca_post_pear_process(in_l,in_r);
+    out_l=pear.out_l;out_r=pear.out_r;
+  );
+);
+function rca_post_eq_reset() instance(ready bypass) (ready=0;bypass.rca_bypass_reset(););
+function rca_post_eq_prepare_active(enabled algorithm sub bass low_mid mid high_mid treble shift trim rate)
+instance(ready configured_rate a b active fading warm_remaining fade fade_step wet gain
+         saved_algorithm saved_sub saved_bass saved_low_mid saved_mid saved_high_mid saved_treble saved_shift)
+local(immediate changed) (
+  rate=max(1,rate);algorithm=min(1,max(0,floor(algorithm+0.5)));
+  sub=min(12,max(-12,sub));bass=min(12,max(-12,bass));low_mid=min(12,max(-12,low_mid));
+  mid=min(12,max(-12,mid));high_mid=min(12,max(-12,high_mid));treble=min(12,max(-12,treble));
+  shift=algorithm==0 ? min(12,max(-12,shift)) : 0;
+  immediate=!ready || configured_rate!=rate;
+  wet.rca_comp_ramp_set(enabled>=0.5,rate,immediate);
+  gain.rca_comp_gain_set(min(12,max(-12,trim)),rate,immediate);
+  changed=algorithm!=saved_algorithm || sub!=saved_sub || bass!=saved_bass || low_mid!=saved_low_mid
+    || mid!=saved_mid || high_mid!=saved_high_mid || treble!=saved_treble || shift!=saved_shift;
+  immediate || (!fading && changed) ? (
+    immediate ? (
+      active=0;fading=0;fade=0;warm_remaining=0;
+      a.rca_post_eq_bank_config(algorithm,sub,bass,low_mid,mid,high_mid,treble,shift,rate);
+      b.rca_post_eq_bank_config(algorithm,sub,bass,low_mid,mid,high_mid,treble,shift,rate);
+    ) : (
+      active==0 ? b.rca_post_eq_bank_config(algorithm,sub,bass,low_mid,mid,high_mid,treble,shift,rate)
+                : a.rca_post_eq_bank_config(algorithm,sub,bass,low_mid,mid,high_mid,treble,shift,rate);
+      fading=1;fade=0;warm_remaining=max(1,floor(rate*0.04));
+    );
+    configured_rate=rate;fade_step=1/max(1,floor(rate*0.02));ready=1;
+    saved_algorithm=algorithm;saved_sub=sub;saved_bass=bass;saved_low_mid=low_mid;
+    saved_mid=mid;saved_high_mid=high_mid;saved_treble=treble;saved_shift=shift;
+  );
+);
+function rca_post_eq_process_active(in_l in_r)
+instance(a b active fading warm_remaining fade fade_step wet gain out_l out_r) local(x y w g) (
+  active==0 ? (
+    a.rca_post_eq_bank_process(in_l,in_r);x=a.out_l;y=a.out_r;
+  ) : (
+    b.rca_post_eq_bank_process(in_l,in_r);x=b.out_l;y=b.out_r;
+  );
+  fading ? (
+    active==0 ? b.rca_post_eq_bank_process(in_l,in_r) : a.rca_post_eq_bank_process(in_l,in_r);
+    warm_remaining>0 ? warm_remaining-=1 : (
+      fade=min(1,fade+fade_step);
+      active==0 ? (x+=fade*(b.out_l-x);y+=fade*(b.out_r-y);)
+                : (x+=fade*(a.out_l-x);y+=fade*(a.out_r-y););
+      fade>=1 ? (active=1-active;fading=0;);
+    );
+  );
+  w=wet.rca_comp_ramp();g=gain.rca_comp_ramp();
+  out_l=in_l+w*(x*g-in_l);out_r=in_r+w*(y*g-in_r);
+);
+
+// Settled bypass skips all core DSP and defers control preparation until wake.
+function rca_post_eq_prepare(enabled algorithm sub bass low_mid mid high_mid treble shift trim rate) instance(ready bypass) (
+  bypass.rca_bypass_prepare(enabled,rate);
+  bypass.initial || bypass.waking ? ready=0;
+  bypass.active || bypass.initial ? this.rca_post_eq_prepare_active(bypass.audible,algorithm,sub,bass,low_mid,mid,high_mid,treble,shift,trim,rate);
+);
+function rca_post_eq_process(in_l in_r) instance(bypass wet out_l out_r) (
+  bypass.active ? (
+    this.rca_post_eq_process_active(in_l,in_r);
+    bypass.rca_bypass_tick(wet.value);
+    bypass.warmed ? (wet.rca_comp_ramp_set(1,bypass.configured_rate,0););
+  ) : (out_l=in_l;out_r=in_r;);
+);

@@ -1,0 +1,100 @@
+// Gatelope - Copyright (c) 2016 airwindows, MIT license.
+// EEL2 adaptation of the newer zero-latency stereo GatelopeProc.cpp:
+// https://github.com/airwindows/airwindows/tree/master/plugins/WinVST/Gatelope
+// Full upstream MIT notice: ../THIRD_PARTY_LICENSES.md.
+// Original frequency gating, linked abs-max detection, and alternating stereo
+// histories are retained. VST denormal-noise injection and dither are omitted;
+// this module adds no noise and preserves an exactly silent input.
+@init
+function rca_gatelope_reset()
+instance(treblefreq bassfreq flip low_al low_bl high_al high_bl
+         low_ar low_br high_ar high_br out_l out_r controls_ready) (
+  // These are the original constructor states, not a closed-gate substitute.
+  treblefreq = 1; bassfreq = 0; flip = 0;
+  low_al = low_bl = high_al = high_bl = 0;
+  low_ar = low_br = high_ar = high_br = 0;
+  out_l = out_r = 0;
+  controls_ready=0;
+);
+
+function rca_gatelope_prepare(threshold_db treble_percent bass_percent attack_percent rate)
+instance(threshold trebledecay bassdecay slow_attack controls_ready saved_rate
+         saved_threshold saved_treble saved_bass saved_attack)
+local(scale treble bass attack) (
+  rate=max(1,rate);
+  !controls_ready || rate!=saved_rate || abs(threshold_db-saved_threshold)>0
+    || abs(treble_percent-saved_treble)>0 || abs(bass_percent-saved_bass)>0
+    || abs(attack_percent-saved_attack)>0 ? (
+    scale = rate / 44100;
+    // Upstream threshold = A^2. To express the effective amplitude threshold
+    // in dBFS, the corresponding original A would be sqrt(10^(dB/20)).
+    threshold = exp(threshold_db * log(10) / 20);
+    treble = min(1, max(0, treble_percent * 0.01));
+    bass = min(1, max(0, bass_percent * 0.01));
+    attack = min(1, max(0, attack_percent * 0.01));
+    trebledecay = 1 + (1 - treble) * (1 - treble) / 4196 / scale;
+    bassdecay = 1 + (1 - bass) * (1 - bass) / 8192 / scale;
+    slow_attack = (attack * attack * attack * 3 + 0.003) / scale;
+    saved_rate=rate;saved_threshold=threshold_db;saved_treble=treble_percent;
+    saved_bass=bass_percent;saved_attack=attack_percent;controls_ready=1;
+  );
+);
+
+function rca_gatelope_process(in_l in_r)
+instance(threshold trebledecay bassdecay slow_attack treblefreq bassfreq flip
+         low_al low_bl high_al high_bl low_ar low_br high_ar high_br out_l out_r)
+local(highest attack_speed) (
+  highest = max(abs(in_l), abs(in_r));
+  attack_speed = max(0, slow_attack - highest * slow_attack * 0.5);
+  // The two original flip branches share precisely this envelope update.
+  highest > threshold ? (
+    treblefreq += attack_speed;
+    treblefreq > 2 ? treblefreq = 2;
+    bassfreq -= attack_speed;
+    bassfreq -= attack_speed;
+    bassfreq < 0 ? bassfreq = 0;
+    low_al = low_bl = in_l; low_ar = low_br = in_r;
+    high_al = high_bl = high_ar = high_br = 0;
+  ) : (
+    treblefreq -= bassfreq;
+    treblefreq /= trebledecay;
+    treblefreq += bassfreq;
+    bassfreq -= treblefreq;
+    bassfreq /= bassdecay;
+    bassfreq += treblefreq;
+  );
+
+  // Use one of the two interleaved histories per sample, as in the reference.
+  flip ? (
+    treblefreq >= 1 ? (
+      low_al = in_l; low_ar = in_r;
+    ) : (
+      low_al = low_al * (1 - treblefreq) + in_l * treblefreq;
+      low_ar = low_ar * (1 - treblefreq) + in_r * treblefreq;
+    );
+    bassfreq > 1 ? bassfreq = 1;
+    bassfreq > 0 ? (
+      high_al = high_al * (1 - bassfreq) + in_l * bassfreq;
+      high_ar = high_ar * (1 - bassfreq) + in_r * bassfreq;
+    ) : high_al = high_ar = 0;
+    treblefreq > bassfreq ? (
+      out_l = low_al - high_al; out_r = low_ar - high_ar;
+    ) : out_l = out_r = 0;
+  ) : (
+    treblefreq >= 1 ? (
+      low_bl = in_l; low_br = in_r;
+    ) : (
+      low_bl = low_bl * (1 - treblefreq) + in_l * treblefreq;
+      low_br = low_br * (1 - treblefreq) + in_r * treblefreq;
+    );
+    bassfreq > 1 ? bassfreq = 1;
+    bassfreq > 0 ? (
+      high_bl = high_bl * (1 - bassfreq) + in_l * bassfreq;
+      high_br = high_br * (1 - bassfreq) + in_r * bassfreq;
+    ) : high_bl = high_br = 0;
+    treblefreq > bassfreq ? (
+      out_l = low_bl - high_bl; out_r = low_br - high_br;
+    ) : out_l = out_r = 0;
+  );
+  flip = !flip;
+);
