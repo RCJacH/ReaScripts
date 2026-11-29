@@ -1,5 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" commit="fbf9f0c86556f1ed42ca79d90d1aa33a9d7f1a8c" name="RCJacH Scripts">
+<index version="1" commit="5ce481b6d16f87d073ac0bc14386d4619bd6449b" name="RCJacH Scripts">
+  <category name="Audio Editing/Adaptive Voice Stretch">
+    <reapack name="RCJacH_Adaptive Voice Stretch.lua" type="script" desc="Adaptive Voice Stretch">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Change speech duration using native stretch markers, with extra protection for consonants. Requires ReaImGui 0.9.3 or newer.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 1.\tx360\tab Stop transport, select one audio item, then run the script. Use Load selected item when switching to another item.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 2.\tx360\tab Click Analyze original source. Review red ambiguous segments first: click a segment to assign its category, or right-click to assign/join/split.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 3.\tx360\tab Set Playback speed (1.25x = faster, 0.8x = slower) and Adaptivity (0% = uniform timing, 100% = speech-aware), then click Apply stretch.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 4.\tx360\tab Use Play clip or Play segment to hear the current applied timing.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Wheel over the graph to zoom; Shift+wheel or middle-drag to scroll. Drag the range bar below the graph to scroll, or its ends to zoom.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Analysis and corrections are saved with the take. Reload view keeps them; Reanalyze replaces identification. Save the REAPER project to keep your work. After editing markers in REAPER, use Adopt Current Timing for supported edits. Settings > Identification > Reset to original mapping restores initial timing while keeping segment corrections. More guidance is in Settings > Help.\par}
+}
+]]></description>
+        <link rel="website" href="https://github.com/RCJacH/ReaScript">Github Repository</link>
+      </metadata>
+      <version name="0.1.0" author="RCJacH" time="2026-11-29T11:19:19Z">
+        <source main="main">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/RCJacH_Adaptive%20Voice%20Stretch.lua</source>
+        <source file="avs/acoustic_evidence.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/acoustic_evidence.lua</source>
+        <source file="avs/analysis.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/analysis.lua</source>
+        <source file="avs/app.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/app.lua</source>
+        <source file="avs/codec.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/codec.lua</source>
+        <source file="avs/config.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/config.lua</source>
+        <source file="avs/diagnostics.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/diagnostics.lua</source>
+        <source file="avs/external_edits.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/external_edits.lua</source>
+        <source file="avs/extraction.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/extraction.lua</source>
+        <source file="avs/features.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/features.lua</source>
+        <source file="avs/frication.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/frication.lua</source>
+        <source file="avs/host.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/host.lua</source>
+        <source file="avs/playback.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/playback.lua</source>
+        <source file="avs/residual.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/residual.lua</source>
+        <source file="avs/segmentation.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/segmentation.lua</source>
+        <source file="avs/segments.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/segments.lua</source>
+        <source file="avs/state.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/state.lua</source>
+        <source file="avs/take_config.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/take_config.lua</source>
+        <source file="avs/theme.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/theme.lua</source>
+        <source file="avs/time_map.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/time_map.lua</source>
+        <source file="avs/timing.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/timing.lua</source>
+        <source file="avs/ui.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/ui.lua</source>
+        <source file="avs/ui_controls.lua">https://github.com/RCJacH/ReaScripts/raw/5ce481b6d16f87d073ac0bc14386d4619bd6449b/Audio%20Editing/Adaptive%20Voice%20Stretch/avs/ui_controls.lua</source>
+      </version>
+    </reapack>
+  </category>
   <category name="Item Editing">
     <reapack name="RCJacH_Delete content under mouse (contextual).lua" type="script" desc="Delete Content Under Mouse (Contextual)">
       <metadata>
