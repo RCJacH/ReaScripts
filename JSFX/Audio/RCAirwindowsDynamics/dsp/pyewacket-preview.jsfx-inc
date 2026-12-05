@@ -1,0 +1,173 @@
+// MIT; copyright 2026 RCJacH. Independent GUI-thread Pyewacket preview simulation.
+@init
+function pw_preview_watch(id) instance(parameters changed) local(value) (
+  value=slider(id);
+  changed|=parameters[id]!==value;
+  parameters[id]=value;
+);
+
+function pw_preview_watch_range(first last) local(id) (
+  id=first;loop(last-first+1,this.pw_preview_watch(id);id+=1;);
+);
+
+function pw_preview_snapshot(rate bpm)
+instance(initialized changed fs tempo_bpm stimulus_revision) (
+  changed=!initialized||fs!=rate||tempo_bpm!=bpm;
+  initialized=1;fs=rate;tempo_bpm=bpm;
+  this.pw_preview_watch_range(54,59);
+  p_preview_sync!=2?this.pw_preview_watch(p_preview_sync==1?61:60);
+  this.pw_preview_watch(62);
+  changed?stimulus_revision+=1;
+
+  this.pw_preview_watch(1);this.pw_preview_watch(4);
+  p_mode ? (
+    this.pw_preview_watch_range(6,8);
+    p_timing?this.pw_preview_watch_range(11,12):this.pw_preview_watch_range(9,10);
+    this.pw_preview_watch_range(13,16);
+    p_shape==2?this.pw_preview_watch(17);
+    this.pw_preview_watch_range(18,20);
+    p_blur_mode?this.pw_preview_watch(21);
+    this.pw_preview_watch(22);p_dhp_on?this.pw_preview_watch(23);
+    this.pw_preview_watch(24);p_dlp_on?this.pw_preview_watch(25);
+    this.pw_preview_watch(26);p_threshold_on?this.pw_preview_watch(27);
+    this.pw_preview_watch_range(28,29);p_php_on?this.pw_preview_watch(30);
+    this.pw_preview_watch(31);p_plp_on?this.pw_preview_watch(32);
+    this.pw_preview_watch(33);
+  ) : this.pw_preview_watch(2);
+  this.pw_preview_watch(47);
+  changed;
+);
+
+// The first seven fields are the input/output pair. The last three are shaped min/max/last.
+function pw_preview_record(row input output copy) (
+  row[0] ? (
+    row[7]=min(row[7],copy);row[8]=max(row[8],copy);
+  ) : (
+    row[7]=row[8]=copy;
+  );
+  row[9]=copy;
+  ad_preview_record_pair(row,input,output);
+);
+
+function pw_preview_start()
+instance(fs tempo_bpm energy_memory scratch gain_scratch capacity bins total onset ending
+  index warm_total warm_period initialization beat shape interval length amplitude
+  input_peak output_peak output_floor copy_peak copy_floor input_energy output_energy last_gain_bin running generation
+  chase_scratch release_at tilt_gain tilt_step gain_window)
+local(decay phrase duration gate_end) (
+  this.engine.pw_engine_reset();
+  this.engine.pw_engine_prepare(fs,tempo_bpm);
+  this.energy.ad_energy_reset();
+  gain_window=p_gain_window;
+  this.energy.ad_energy_prepare(energy_memory,131072,gain_window*0.001*fs);
+  beat=60/tempo_bpm;
+  phrase=max(3,p_preview_beats);duration=phrase*60/tempo_bpm;
+  total=max(1,floor(duration*fs+0.5));bins=min(capacity,total);
+  onset=ceil(60*fs/tempo_bpm);gate_end=ceil((duration-beat)*fs);
+  shape=max(2,p_preview_shape);
+  interval=ad_preview_repeat_interval(p_preview_sync,p_preview_interval,p_preview_div,tempo_bpm);
+  length=ad_preview_event_length(interval,phrase,tempo_bpm,p_preview_width);
+  ending=ad_preview_event_end(onset,gate_end,interval,length,fs);
+  release_at=ad_preview_last_event_end(onset,ending,interval,length,fs);
+  amplitude=ad_db_gain(p_preview_level);
+  tilt_gain=ad_db_gain(-p_preview_tilt*0.5);
+  tilt_step=ad_db_gain(p_preview_tilt/max(1,release_at-onset-1));
+  initialization=p_preview_init;
+  decay=p_mode?this.engine.decay:this.engine.original.decay;
+  warm_period=interval>0?interval:max(beat,min(4*beat,length));
+  warm_total=initialization==1?ceil(1/decay):initialization==2?ceil(2*warm_period*fs):0;
+  index=-warm_total;
+  input_peak=output_peak=output_floor=input_energy=output_energy=0;
+  copy_peak=copy_floor=0;
+  last_gain_bin=-1;
+  memset(scratch,0,bins*10);memset(gain_scratch,0,bins*3);
+  memset(chase_scratch,0,bins);
+  running=1;generation+=1;
+);
+
+function pw_preview_advance(limit)
+instance(fs scratch gain_scratch bins total onset ending index initialization warm_period
+  length shape interval amplitude input_peak output_peak output_floor copy_peak copy_floor input_energy output_energy
+  last_gain_bin running chase_scratch release_at tilt_gain tilt_step)
+local(t excitation in_l in_r out_l out_r bin copy_l chase ratio) (
+  loop(min(limit,total-index),
+    t=(index-onset)/fs;
+    index<0 ? (
+      initialization==1 ? (
+        this.engine.pw_engine_tick(0,0);
+      ) : (
+        t=index/fs;
+        excitation=ad_preview_envelope(shape,t,warm_period,length,amplitude*tilt_gain);
+        this.engine.pw_engine_tick(excitation,excitation);
+      );
+    ) : (
+      in_l=in_r=out_l=out_r=copy_l=0;
+      chase=0;
+      index>=onset ? (
+        excitation=index<ending?ad_preview_envelope(shape,t,interval,length,amplitude*tilt_gain):0;
+        index<release_at?tilt_gain*=tilt_step;
+        this.engine.pw_engine_tick(excitation,excitation);
+        in_l=this.engine.input_l;in_r=this.engine.input_r;
+        out_l=this.engine.mixed_l;out_r=this.engine.mixed_r;
+        this.engine.mode ? (
+          chase=this.engine.chase;copy_l=this.engine.copy_l;
+        ) : (
+          chase=this.engine.original.chase;copy_l=this.engine.original.copy_l;
+        );
+      );
+      input_peak=max(input_peak,max(abs(in_l),abs(in_r)));
+      output_peak=max(output_peak,max(abs(out_l),abs(out_r)));
+      input_energy+=sqr(in_l)+sqr(in_r);
+      output_energy+=sqr(out_l)+sqr(out_r);
+      output_floor=min(output_floor,out_l);
+      copy_floor=min(copy_floor,copy_l);copy_peak=max(copy_peak,abs(copy_l));
+      bin=floor(index*bins/total);
+      pw_preview_record(scratch+bin*10,in_l,out_l,copy_l);
+      chase_scratch[bin]=max(chase_scratch[bin],chase);
+      this.energy.ad_energy_tick(in_l,in_r,out_l,out_r);
+      bin!=last_gain_bin||index==total-1 ? (
+        ratio=this.energy.ad_energy_ratio();
+        ad_gain_bucket_add(gain_scratch+3*bin,ratio,ratio);
+        last_gain_bin=bin;
+      );
+    );
+    index+=1;
+  );
+  running=index<total;
+);
+
+function pw_preview_publish()
+instance(scratch gain_scratch data gain_data completed generation bins shape total fs
+  tempo_bpm input_peak output_peak input_energy output_energy shown_bins shown_shape
+  shown_seconds shown_quarters shown_peak_db shown_energy_db shown_crest_db
+  shown_measurements shown_peak shown_input_peak output_floor shown_output_floor copy_peak copy_floor shown_copy_floor
+  shown_mode shown_amount shown_fold shown_starvation shown_wet shown_band
+  chase_scratch chase_data release_at shown_release_at shown_output_peak gain_window shown_gain_window
+  stimulus_revision shown_stimulus_revision)
+local(old) (
+  old=data;data=scratch;scratch=old;
+  old=gain_data;gain_data=gain_scratch;gain_scratch=old;
+  old=chase_data;chase_data=chase_scratch;chase_scratch=old;
+  shown_input_peak=input_peak;
+  shown_output_peak=output_peak;
+  shown_output_floor=output_floor;
+  shown_copy_floor=copy_floor;
+  shown_mode=this.engine.mode;
+  shown_amount=shown_mode?this.engine.amount_target:1;
+  shown_fold=shown_mode?this.engine.fold_target:pw_original_fold();
+  shown_starvation=shown_mode?this.engine.starvation_target:2;
+  shown_wet=shown_mode?this.engine.wet_target:1;
+  shown_band=shown_mode&&(this.engine.php.target_mix||this.engine.plp.target_mix);
+  shown_release_at=release_at/fs;
+  shown_bins=bins;shown_shape=shape;shown_seconds=total/fs;
+  shown_quarters=shown_seconds*tempo_bpm/60;
+  shown_gain_window=gain_window;shown_stimulus_revision=stimulus_revision;
+  shown_peak=max(input_peak,max(output_peak,copy_peak));
+  shown_measurements=input_peak>0&&input_energy>0;
+  shown_measurements ? (
+    shown_peak_db=ad_gain_db(output_peak/input_peak);
+    shown_energy_db=ad_energy_db(output_energy/input_energy);
+    shown_crest_db=shown_peak_db-shown_energy_db;
+  );
+  completed=generation;
+);

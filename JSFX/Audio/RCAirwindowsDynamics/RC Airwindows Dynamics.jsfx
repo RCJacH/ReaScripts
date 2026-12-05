@@ -1,0 +1,19 @@
+/*
+description: RC Airwindows Dynamics
+author: RCJacH; Airwindows / Chris Johnson
+version: 0.1.0
+license: MIT
+metapackage: true
+provides:
+  [effect] RC SurgeTide.jsfx
+  [effect] RC Pyewacket.jsfx
+  [effect] dsp/*.jsfx-inc
+  [effect] lib/*.jsfx-inc
+  [effect] LICENSE
+about:
+  Independent Airwindows dynamics effects with native REAPER controls and
+  visualization-only graphics. Includes RC SurgeTide and RC Pyewacket in
+  Original and Extended modes.
+  Airwindows code retains its MIT license and attribution.
+*/
+// Metadata carrier only; metapackage excludes this file from installation.

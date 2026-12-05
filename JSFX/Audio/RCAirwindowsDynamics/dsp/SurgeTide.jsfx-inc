@@ -1,0 +1,95 @@
+// Copyright (c) 2016 airwindows / Chris Johnson; MIT, see ../LICENSE.
+// Port and extensions Copyright (c) 2026 RCJacH; MIT.
+// Scalar, independent instances. No graphics or telemetry dependencies.
+@init
+function st_reset() instance(a b c excitation) (
+  a = b = c = excitation = 0;
+);
+
+function st_original_prepare(node rate fs)
+instance(scale attack decay intensity) (
+  scale = fs / 44100;
+  attack = ((rate + 0.1) * 0.0005) / scale;
+  decay = ((rate + 0.001) * 0.00005) / scale;
+  intensity = node;
+);
+
+function st_original_tick(detector)
+instance(a b c excitation attack decay scale) (
+  excitation = 0;
+  c < detector ? (a += attack; excitation += attack;);
+  c > detector ? (a -= decay; excitation -= decay;);
+  a > decay ? a = decay;
+  a < -attack ? a = -attack;
+  b += a / scale;
+  b > decay ? b = decay;
+  b < -attack ? b = -attack;
+  c += b / scale;
+  c > 1 ? c = 1;
+  c < 0 ? c = 0;
+  c;
+);
+
+// Preserve upstream multiply/subtract/mix order, rather than factoring gain.
+// No stochastic denormal substitution and no RNG: exact digital silence stays 0.
+function st_original_process(l r wet)
+instance(intensity detector detector_raw raw_gain gain effective out_l out_r c)
+local(x y) (
+  x = l * 8; y = r * 8;
+  x *= intensity; y *= intensity;
+  detector_raw = max(abs(l), abs(r));
+  detector = max(abs(x), abs(y));
+  this.st_original_tick(detector);
+  x *= c; y *= c;
+  x = l - x * intensity; y = r - y * intensity;
+  out_l = l * (1 - wet) + x * wet;
+  out_r = r * (1 - wet) + y * wet;
+  raw_gain = gain = 1 - 8 * intensity * intensity * c;
+  effective = 1 + wet * (gain - 1);
+);
+
+// A and B use normalized 44.1 kHz tick units; C is dimensionless.
+// N=1, damping=0 at 44.1 kHz reproduces the original integrator if
+// v_up=decay, v_down=attack. The directional excitation is intentionally
+// asymmetric in the same way as the reference.
+function st_extended_prepare(rise_ms fall_ms inertia_ms damping_pct fs)
+instance(dt v_up v_down a_up a_down excite_up excite_down damp)
+local(n lambda) (
+  dt = 44100 / fs;
+  v_up = 1 / (max(1, rise_ms) * 44.1);
+  v_down = 1 / (max(1, fall_ms) * 44.1);
+  n = max(1, inertia_ms * 44.1);
+  a_up = v_up / n; a_down = v_down / n;
+  excite_up = v_down / (n * n);
+  excite_down = v_up / (n * n);
+  // Decay is measured against the inertia scale. A fixed seconds-based
+  // coefficient was nearly ineffective at low inertia in step measurements.
+  lambda = 4 * 44100 / n * sqr(damping_pct / 100);
+  damp = exp(-lambda / fs);
+);
+
+function st_extended_tick(detector)
+instance(a b c excitation dt v_up v_down a_up a_down excite_up excite_down damp) (
+  excitation = c < detector ? excite_up : c > detector ? -excite_down : 0;
+  a = max(-a_down, min(a_up, a * damp + excitation * dt));
+  b = max(-v_down, min(v_up, b * damp + a * dt));
+  c = max(0, min(1, c + b * dt));
+);
+
+function st_gain_prepare(mode depth_percent depth_db start_gain end_gain curve min_on min_gain max_on max_gain)
+instance(gain_mode depth depth_log gain_start gain_end gamma lower upper) (
+  gain_mode=mode;depth=depth_percent/100;depth_log=depth_db;
+  gain_start=start_gain;gain_end=end_gain;gamma=curve;
+  lower=min_on?min_gain:-1000000000000000000000000000000;upper=max_on?max_gain:1000000000000000000000000000000;
+  // A crossed pair collapses to the minimum. No implicit endpoint swapping.
+  upper=max(lower,upper);
+);
+function st_gain_map(envelope)
+instance(gain_mode depth depth_log gain_start gain_end gamma lower upper q raw_gain gain) (
+  q=gamma===1?envelope:pow(max(0,min(1,envelope)),gamma);
+  raw_gain=gain_mode==0?1-depth*q:
+    gain_mode==1?exp(-depth_log*q*0.1151292546497022842):
+    gain_mode==2?1+depth*q:
+    gain_mode==3?1+depth*(2*q-1):gain_start+(gain_end-gain_start)*q;
+  gain=max(lower,min(upper,raw_gain));
+);

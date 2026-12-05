@@ -1,0 +1,201 @@
+// Pyewacket by Chris Johnson / airwindows, copyright 2016, MIT (see LICENSE).
+// JSFX port and extensions copyright 2026 RCJacH.
+@init
+function pw_trim(db) (pow(10,db/20););
+function pw_original_fold() (0.618033988749894848204586;);
+function pw_original_shaped_weight(chase) local(fold) (
+  fold=pw_original_fold();
+  max(0,chase>fold?fold-(chase-fold):chase);
+);
+function pw_shaped_weight(q fold starvation) (
+  max(0,q-starvation*max(0,q-fold));
+);
+
+function pw_chase_tick(detector attack decay) instance(chase) (
+  chase<detector ? chase+=attack;
+  chase=min(chase,1);
+  chase>detector ? chase-=decay;
+  chase=max(chase,0);
+);
+
+function pw_original_reset() instance(chase last_l last_r) (
+  chase=1;
+  last_l=last_r=0;
+);
+
+function pw_original_prepare(release rate) instance(attack decay) local(scale) (
+  scale=(1/44100)*rate;
+  attack=(release+0.5)*0.006/scale;
+  decay=(release+0.01)*0.0004/scale;
+);
+
+function pw_original_tick(l r)
+instance(chase attack decay last_l last_r out_l out_r copy_l copy_r)
+local(phi direct shaped blur current blurred) (
+  this.pw_chase_tick(max(abs(l),abs(r)),attack,decay);
+  phi=pw_original_fold();
+  direct=1-chase;
+  shaped=pw_original_shaped_weight(chase);
+  blur=chase*(1-phi);
+  l=max(-1.57079633,min(1.57079633,l));
+  r=max(-1.57079633,min(1.57079633,r));
+  current=1-cos(abs(l));
+  blurred=last_l*blur+current*(1-blur);
+  last_l=current;
+  copy_l=l>0?blurred:-blurred;
+  out_l=l*direct+copy_l*shaped;
+  current=1-cos(abs(r));
+  blurred=last_r*blur+current*(1-blur);
+  last_r=current;
+  copy_r=r>0?blurred:-blurred;
+  out_r=r*direct+copy_r*shaped;
+);
+
+function pw_shape_value(shape magnitude exponent) (
+  shape==0?1-cos(magnitude):
+    shape==1?magnitude:
+    shape==2?pow(magnitude/1.57079633,exponent):sin(magnitude);
+);
+
+function pw_drive_normalization(shape drive exponent) (
+  drive==1?1:max(0.25,min(4,pw_shape_value(shape,0.5,exponent)/
+    pw_shape_value(shape,min(1.57079633,0.5*drive),exponent)));
+);
+
+function pw_follow(value target alpha) (
+  abs(value-target)<0.000000000001?target:value+(target-value)*alpha;
+);
+
+function pw_engine_reset()
+instance(chase last_l last_r blur_pos blur_count seed) (
+  this.original.pw_original_reset();
+  this.dhp.ad_filter_init();this.dlp.ad_filter_init();
+  this.php.ad_filter_init();this.plp.ad_filter_init();
+  chase=1;last_l=last_r=blur_pos=blur_count=0;
+  seed=1;
+);
+
+function pw_engine_prepare(rate bpm)
+instance(mode input_target output_target smooth seed
+  attack decay shape detector_curve blur_mode blur_delay blur_pos blur_count
+  wet_target sensitivity_target drive_target norm_target amount_target fold_target
+  starvation_target blur_target tracking_target threshold_target curve_target
+  input_z output_z wet_z sensitivity_z drive_z norm_z amount_z fold_z
+  starvation_z blur_z tracking_z threshold_z curve_z)
+local(attack_ms release_ms old_blur_mode) (
+  mode=p_mode;
+  input_target=pw_trim(p_input_db);output_target=pw_trim(p_output_db);
+  mode==0 ? this.original.pw_original_prepare(p_release,rate) : (
+    attack_ms=p_timing?ad_nominal_ms(p_attack_div,bpm):p_attack_ms;
+    release_ms=p_timing?ad_nominal_ms(p_release_div,bpm):p_release_ms;
+    attack=1000/(attack_ms*rate);decay=1000/(release_ms*rate);
+    wet_target=p_wet*0.01;sensitivity_target=ad_db_gain(p_sensitivity);
+    shape=p_shape;curve_target=p_shape_curve;
+    drive_target=ad_db_gain(p_drive);
+    norm_target=pw_drive_normalization(shape,drive_target,curve_target);
+    amount_target=p_amount*0.01;fold_target=p_fold*0.01;starvation_target=p_starvation;
+    blur_target=p_blur*0.01;tracking_target=p_tracking*0.01;
+    detector_curve=p_detector_curve;
+    threshold_target=p_threshold_on?ad_db_gain(p_threshold_db):0;
+    old_blur_mode=blur_mode;blur_mode=p_blur_mode;
+    blur_mode!=old_blur_mode?(blur_pos=blur_count=0;);
+    blur_delay=min(8191,p_blur_ms*0.001*rate);
+    smooth=1-exp(-1/(0.002*rate));
+    this.dhp.ad_filter_prepare(p_dhp_on,p_dhp,1,rate);
+    this.dlp.ad_filter_prepare(p_dlp_on,p_dlp,0,rate);
+    this.php.ad_filter_prepare(p_php_on,p_php,1,rate);
+    this.plp.ad_filter_prepare(p_plp_on,p_plp,0,rate);
+    seed ? (
+      input_z=input_target;output_z=output_target;wet_z=wet_target;
+      sensitivity_z=sensitivity_target;drive_z=drive_target;norm_z=norm_target;
+      amount_z=amount_target;fold_z=fold_target;starvation_z=starvation_target;
+      blur_z=blur_target;tracking_z=tracking_target;threshold_z=threshold_target;
+      curve_z=curve_target;seed=0;
+    );
+  );
+);
+
+function pw_blur_pair(l r)
+instance(blur_data blur_mode blur_delay blur_pos blur_count last_l last_r
+  historical_l historical_r)
+local(age fraction recent older l0 r0 l1 r1) (
+  blur_mode ? (
+    age=floor(blur_delay);fraction=blur_delay-age;
+    recent=blur_data+2*((blur_pos-age)&8191);
+    older=blur_data+2*((blur_pos-age-1)&8191);
+    l0=age==0?l:age<=blur_count?recent[0]:0;
+    r0=age==0?r:age<=blur_count?recent[1]:0;
+    l1=age<blur_count?older[0]:0;
+    r1=age<blur_count?older[1]:0;
+    historical_l=l0+(l1-l0)*fraction;
+    historical_r=r0+(r1-r0)*fraction;
+    recent=blur_data+2*blur_pos;
+    recent[0]=l;recent[1]=r;
+    blur_pos=(blur_pos+1)&8191;blur_count=min(8191,blur_count+1);
+  ) : (
+    historical_l=last_l;historical_r=last_r;
+  );
+  last_l=l;last_r=r;
+);
+
+function pw_engine_tick(l r)
+instance(mode input_target output_target smooth chase attack decay shape detector_curve
+  input_l input_r mixed_l mixed_r out_l out_r direct shaped detector copy_l copy_r
+  input_z output_z wet_z sensitivity_z drive_z norm_z amount_z fold_z
+  starvation_z blur_z tracking_z threshold_z curve_z historical_l historical_r
+  wet_target sensitivity_target drive_target norm_target amount_target fold_target
+  starvation_target blur_target tracking_target threshold_target curve_target)
+local(output_gain q blur selected_l selected_r magnitude_l magnitude_r band) (
+  mode==0 ? (
+    input_l=l*input_target;input_r=r*input_target;
+    this.original.pw_original_tick(input_l,input_r);
+    mixed_l=this.original.out_l;mixed_r=this.original.out_r;
+    output_gain=output_target;
+  ) : (
+    input_z=pw_follow(input_z,input_target,smooth);
+    output_z=pw_follow(output_z,output_target,smooth);
+    wet_z=pw_follow(wet_z,wet_target,smooth);
+    sensitivity_z=pw_follow(sensitivity_z,sensitivity_target,smooth);
+    drive_z=pw_follow(drive_z,drive_target,smooth);
+    norm_z=pw_follow(norm_z,norm_target,smooth);
+    amount_z=pw_follow(amount_z,amount_target,smooth);
+    fold_z=pw_follow(fold_z,fold_target,smooth);
+    starvation_z=pw_follow(starvation_z,starvation_target,smooth);
+    blur_z=pw_follow(blur_z,blur_target,smooth);
+    tracking_z=pw_follow(tracking_z,tracking_target,smooth);
+    threshold_z=pw_follow(threshold_z,threshold_target,smooth);
+    curve_z=pw_follow(curve_z,curve_target,smooth);
+    input_l=l*input_z;input_r=r*input_z;
+    this.dhp.ad_filter_process(input_l,input_r);
+    this.dlp.ad_filter_process(this.dhp.out_l,this.dhp.out_r);
+    detector=max(0,max(abs(this.dlp.out_l),abs(this.dlp.out_r))*sensitivity_z-threshold_z);
+    detector_curve!=1?detector=pow(detector,detector_curve);
+    this.pw_chase_tick(detector,attack,decay);
+    q=chase*amount_z;
+    direct=1-q;shaped=pw_shaped_weight(q,fold_z,starvation_z);
+    blur=blur_z*((1-tracking_z)+tracking_z*q);
+    this.php.ad_filter_process(input_l,input_r);
+    this.plp.ad_filter_process(this.php.out_l,this.php.out_r);
+    band=this.php.mix>=0.000000000001||this.plp.mix>=0.000000000001;
+    selected_l=this.plp.out_l;selected_r=this.plp.out_r;
+    magnitude_l=pw_shape_value(shape,min(1.57079633,abs(selected_l)*drive_z),curve_z)*norm_z;
+    magnitude_r=pw_shape_value(shape,min(1.57079633,abs(selected_r)*drive_z),curve_z)*norm_z;
+    this.pw_blur_pair(magnitude_l,magnitude_r);
+    copy_l=historical_l*blur+magnitude_l*(1-blur);
+    copy_r=historical_r*blur+magnitude_r*(1-blur);
+    l=max(-1.57079633,min(1.57079633,selected_l));
+    r=max(-1.57079633,min(1.57079633,selected_r));
+    l<=0?copy_l=-copy_l;
+    r<=0?copy_r=-copy_r;
+    l=l*direct+copy_l*shaped;
+    r=r*direct+copy_r*shaped;
+    !band && wet_z==1 ? (
+      mixed_l=l;mixed_r=r;
+    ) : (
+      mixed_l=input_l+wet_z*(l-selected_l);
+      mixed_r=input_r+wet_z*(r-selected_r);
+    );
+    output_gain=output_z;
+  );
+  out_l=mixed_l*output_gain;out_r=mixed_r*output_gain;
+);

@@ -16,39 +16,9 @@ Provides:
   modules/*.jsfx-inc
 Release Date: Oct 2026
 Changelog:
-  0.2.5:
-    fix string selection being latched from midi input
-    fix fretboard not showing "T" for tapping
-  0.2.4:
-    extended MIDI bend-up range to 5 semitones
-    reduced MIDI controller and articulation selection work
-  0.2.3:
-    added channel-scoped articulations and styles with Follow channel mode
-    selected harmonic touch nodes from the current left-hand span
-    shared Tap/Harmonic output level in the existing slider slot
-    added finite harmonic touch and velocity-dependent harmonic release
-    change tapping indicator on the fretboard from "tap" to "T"
-  0.2.2:
-    reduced fretless slide CPU usage without reducing the mode count
-  0.2.1:
-    extended harmonics to the 8th partial, with selection centered on 16-step values
-    limited LH fret range start to Note 103 so all frets remain reachable
-    cleared fretting markers on matching note-off while meters follow string decay
-  0.2.0:
-    improved fretless tone and harmonic bloom ("mwah")
-    limited fretless board contact to the remaining fingerboard length
-    replaced the Muting input with Fretting Pressure (aftertouch by default)
-    increased right-hand landing noise level
-    cleaned up contact processing
-  0.1.2:
-    finetune mapping defaults
-    add stop-all-notes ks, 1 note below lh range start
-    add landing noise control
-  0.1.1:
-    rename remap sliders
-    finetune slider defaults
-  0.1.0:
-    initial release
+  fix string selection being latched from midi input
+  fix fretboard not showing "T" for tapping
+
 
 Reference:
   IK MODO Bass

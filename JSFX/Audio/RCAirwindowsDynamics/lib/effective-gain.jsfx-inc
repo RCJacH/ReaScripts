@@ -1,0 +1,140 @@
+// MIT; copyright 2026 RCJacH. Shared stereo energy measurement and graph.
+// Import after graph.jsfx-inc. Audio code only accumulates linear energies.
+@init
+function ad_energy_reset() instance(position count input_energy output_energy) (
+  position=count=input_energy=output_energy=0;
+);
+
+function ad_energy_prepare(address capacity samples)
+instance(base length) local(size) (
+  size=max(1,min(capacity,floor(samples+0.5)));
+  (base!=address||size!=length)?this.ad_energy_reset();
+  base=address;length=size;
+);
+
+function ad_energy_tick(in_l in_r out_l out_r)
+instance(base length position count input_energy output_energy)
+local(pair new_input new_output) (
+  pair=base+2*position;
+  new_input=sqr(in_l)+sqr(in_r);new_output=sqr(out_l)+sqr(out_r);
+  count==length ? (
+    input_energy=max(0,input_energy-pair[0]);
+    output_energy=max(0,output_energy-pair[1]);
+  ) : count+=1;
+  pair[0]=new_input;pair[1]=new_output;
+  input_energy+=new_input;output_energy+=new_output;
+  position+=1;position>=length?position=0;
+);
+
+function ad_energy_ratio() instance(count input_energy output_energy) (
+  input_energy>2*count*0.0000000001?output_energy/input_energy:-1;
+);
+
+function ad_energy_db(ratio) (10*log(max(0.000000000001,ratio))/log(10););
+
+// Empty buckets can connect sparse samples. Explicit invalid buckets break the line.
+function ad_gain_bucket_add(bucket low high) (
+  low<0 ? (
+    bucket[0]==0?bucket[0]=-1;
+  ) : (
+    bucket[0]==1 ? (
+      bucket[1]=min(bucket[1],low);bucket[2]=max(bucket[2],high);
+    ) : (
+      bucket[0]=1;bucket[1]=low;bucket[2]=high;
+    );
+  );
+);
+
+function ad_gain_history_reduce(cache capacity stride seq seconds pixels destination ratio_offset)
+local(row n endpoint t index ratio) (
+  memset(destination,0,pixels*3);
+  endpoint=(cache+(seq%capacity)*stride)[1];
+  n=max(1,seq-capacity+2);
+  loop(max(0,seq-n+1),
+    row=cache+(n%capacity)*stride;t=row[1]-endpoint;
+    row[0]==n && t>=-seconds && t<=0 ? (
+      index=max(0,min(pixels-1,floor((t+seconds)/seconds*(pixels-1))));
+      ratio=row[ratio_offset];ad_gain_bucket_add(destination+3*index,ratio,ratio);
+    );
+    n+=1;
+  );
+);
+
+function ad_gain_preview_reduce(source bins destination pixels)
+local(i row bucket) (
+  memset(destination,0,pixels*3);i=0;
+  loop(bins,
+    row=source+i*3;bucket=destination+floor(i*pixels/bins)*3;
+    row[0]!=0?ad_gain_bucket_add(bucket,row[0]<0?-1:row[1],row[2]);
+    i+=1;
+  );
+);
+
+function ad_measured_axis(linear)
+instance(ylo yhi measured_linear)
+local(i tick) (
+  measured_linear=linear;ylo=linear?0:-60;yhi=linear?4:24;
+  i=0;
+  loop(5,
+    tick=linear?i:(i==0?-60:i==1?-36:i==2?-18:i==3?0:24);
+    this.ad_axis_tick(tick,tick,tick==(linear?1:0));i+=1;
+  );
+);
+
+function ad_measured_trace(buckets count prominence)
+instance(x y w h ylo yhi measured_linear)
+local(i row lo hi xx low_y high_y yy previous_x previous_y valid) (
+  i=0;valid=0;
+  loop(count,
+    row=buckets+i*3;
+    row[0]==1 ? (
+      lo=measured_linear?sqrt(row[1]):ad_energy_db(row[1]);
+      hi=measured_linear?sqrt(row[2]):ad_energy_db(row[2]);
+      xx=x+w*i/max(1,count-1);
+      low_y=this.ad_plot_y(max(ylo,min(yhi,lo)));
+      high_y=this.ad_plot_y(max(ylo,min(yhi,hi)));
+      yy=(low_y+high_y)*0.5;
+      ad_ui_gain(prominence*0.38);gfx_line(xx,low_y,xx,high_y);
+      ad_ui_gain(prominence);valid?gfx_line(previous_x,previous_y,xx,yy);
+      gfx_rect(xx,yy,1,1);
+      hi>yhi?this.ad_overflow_mark(xx,1);
+      previous_x=xx;previous_y=yy;valid=1;
+    ) : row[0]<0?valid=0;
+    i+=1;
+  );
+);
+
+function ad_preview_wave_axis(minimum amplitude) instance(ylo yhi) local(i level) (
+  ylo=min(0,minimum);yhi=amplitude;
+  i=0;
+  loop(5,
+    level=ylo+(yhi-ylo)*i/4;
+    this.ad_axis_tick(level,level,level==0);i+=1;
+  );
+  ylo<0?this.ad_plot_reference(0);
+);
+
+function ad_preview_trace_y(value) instance(ylo yhi) (
+  this.ad_plot_y(max(ylo,min(yhi,value)));
+);
+
+function ad_preview_draw_trace(buckets count stride min_offset max_offset last_offset peak_only)
+instance(x w)
+local(i row value xx yy low_y high_y previous_x previous_y valid) (
+  i=0;valid=0;
+  loop(count,
+    row=buckets+i*stride;
+    row[0]>0 ? (
+      value=peak_only?row[max_offset]:row[last_offset];
+      xx=x+w*(i+0.5)/count;yy=this.ad_preview_trace_y(value);
+      !peak_only ? (
+        low_y=this.ad_preview_trace_y(row[min_offset]);
+        high_y=this.ad_preview_trace_y(row[max_offset]);
+        gfx_line(xx,low_y,xx,high_y);
+      );
+      valid?gfx_line(previous_x,previous_y,xx,yy);
+      previous_x=xx;previous_y=yy;valid=1;
+    );
+    i+=1;
+  );
+);

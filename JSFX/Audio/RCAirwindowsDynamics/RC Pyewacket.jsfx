@@ -1,0 +1,483 @@
+/*
+Copyright (c) 2016 airwindows / Chris Johnson
+Copyright (c) 2026 RCJacH (port and extensions)
+MIT; see LICENSE. Reference: Airwindows Pyewacket, double-precision processor.
+*/
+desc:RC Pyewacket
+author:RCJacH; Airwindows / Chris Johnson
+tags:dynamics waveshaping
+noindex: true
+in_pin:left
+in_pin:right
+out_pin:left
+out_pin:right
+
+slider1:p_input_db=0<-12,12,0.1>Input Gain (dB)
+slider2:p_release=0.5<0,1,0.001>Original Release
+slider3:p_output_db=0<-12,12,0.1>Output Gain (dB)
+slider4:p_mode=0<0,1,1{Original,Extended}>Processing Mode
+slider5:p_page=0<0,8,1{All,Input,Timing,Dynamics,Shape and Blur,Detector,Processing,History,Preview}>Native Controls Section
+slider6:p_sensitivity=0<-48,24,0.1>Detector Sensitivity (dB)
+slider7:p_drive=0<-24,24,0.1>Shape Drive (dB)
+slider8:p_timing=0<0,1,1{Free,Tempo Sync}>Timing Mode
+slider9:p_attack_ms=3.779289493575208<0.1,100,0.01:log!=4>Nominal Attack (ms)
+slider10:p_release_ms=111.15557334044729<1,10000,0.01:log!=100>Nominal Release (ms)
+slider11:p_attack_div=4<0,19,1{1/64 T,1/64,1/64 D,1/32 T,1/32,1/32 D,1/16 T,1/16,1/16 D,1/8 T,1/8,1/8 D,1/4 T,1/4,1/4 D,1/2 T,1/2,1/2 D,4 quarters,8 quarters}>Attack Division
+slider12:p_release_div=7<0,19,1{1/64 T,1/64,1/64 D,1/32 T,1/32,1/32 D,1/16 T,1/16,1/16 D,1/8 T,1/8,1/8 D,1/4 T,1/4,1/4 D,1/2 T,1/2,1/2 D,4 quarters,8 quarters}>Release Division
+slider13:p_amount=100<0,100,0.1>Amount (%)
+slider14:p_fold=61.80339887498949<0,100,0.01>Fold Point (%)
+slider15:p_starvation=2<0,4,0.01>Starvation
+slider16:p_shape=0<0,3,1{Original Cosine,Linear,Power,Sine}>Shape Mode
+slider17:p_shape_curve=2<0.25,4,0.001:log!=1>Shape Curve
+slider18:p_blur=38.19660112501051<0,100,0.01>Blur Amount (%)
+slider19:p_tracking=100<0,100,0.1>Blur Tracking (%)
+slider20:p_blur_mode=0<0,1,1{Original,Time Compensated}>Blur Mode
+slider21:p_blur_ms=0.02267573696145125<0.005,5,0.001:log!=0.025>Blur Duration (ms)
+slider22:p_dhp_on=0<0,1,1{Off,On}>Detector HPF
+slider23:p_dhp=80<20,20000,1:log!=100>Detector HPF (Hz)
+slider24:p_dlp_on=0<0,1,1{Off,On}>Detector LPF
+slider25:p_dlp=12000<20,20000,1:log!=4000>Detector LPF (Hz)
+slider26:p_threshold_on=0<0,1,1{Off,On}>Detector Threshold
+slider27:p_threshold_db=-24<-60,0,0.1>Detector Threshold (dBFS)
+slider28:p_detector_curve=1<0.25,4,0.001:log!=1>Detector Curve
+slider29:p_php_on=0<0,1,1{Off,On}>Processing HPF
+slider30:p_php=200<20,20000,1:log!=200>Processing HPF (Hz)
+slider31:p_plp_on=0<0,1,1{Off,On}>Processing LPF
+slider32:p_plp=4000<20,20000,1:log!=4000>Processing LPF (Hz)
+slider33:p_wet=100<0,100,0.1>Dry/Wet (%)
+
+// Available for additional processing controls without shifting display slider IDs.
+slider34:p_reserved_dsp_1=0<0,1,1>-Reserved DSP 1
+slider35:p_reserved_dsp_2=0<0,1,1>-Reserved DSP 2
+slider36:p_reserved_dsp_3=0<0,1,1>-Reserved DSP 3
+slider37:p_reserved_dsp_4=0<0,1,1>-Reserved DSP 4
+slider38:p_reserved_dsp_5=0<0,1,1>-Reserved DSP 5
+slider39:p_reserved_dsp_6=0<0,1,1>-Reserved DSP 6
+slider40:p_reserved_dsp_7=0<0,1,1>-Reserved DSP 7
+slider41:p_reserved_dsp_8=0<0,1,1>-Reserved DSP 8
+
+slider42:p_wave_on=1<0,1,1{Collapsed,Expanded}>Input/Output History
+slider43:p_gain_on=1<0,1,1{Collapsed,Expanded}>Effective Gain History
+slider44:p_freeze=0<0,1,1{Live,Frozen}>Freeze Both
+slider45:p_history=6<0.25,10,0.01:log!=3>Time Range (s)
+slider46:p_gain_display=0<0,1,1{dB,Linear}>Effective Gain Scale
+slider47:p_gain_window=10<2,100,0.1:log!=10>Effective Gain Window (ms)
+slider48:p_envelope_display=0<0,2,1{Linear Waveform,Linear Peak,Logarithmic Peak}>Stereo Display
+slider49:p_signal_range=2<0,5,1{0.25,0.5,1,2,4,8}>Signal Range
+slider50:p_signal_floor=2<0,3,1{-24,-48,-72,-96}>Signal Floor (dBFS)
+slider51:p_signal_ceiling=24<0,48,1>Signal Ceiling (dBFS)
+
+slider52:p_preview_on=1<0,1,1{Collapsed,Expanded}>Response Preview
+slider53:p_reserved_preview=0<0,2,1>-Reserved Preview
+slider54:p_preview_beats=4<3,128,0.25:log!=8>Phrase Length (qn)
+slider55:p_preview_shape=2<0,7,1{Legacy Step,Legacy Pulse,Pulse,Exponential Decay,Sine,Saw,Triangle,Reverse Saw}>Shape
+slider56:p_preview_width=100<1,400,0.1:log!=100>Event Length (%)
+slider57:p_preview_level=-12<-48,12,0.1>Preview Level (dBFS)
+slider58:p_preview_tilt=0<-24,24,0.1>Phrase Tilt (dB)
+slider59:p_preview_sync=1<0,2,1{Free,Tempo Sync,Once}>Repeat
+slider60:p_preview_interval=500<10,10000,1:log!=500>Repeat Every (ms)
+slider61:p_preview_div=13<0,19,1{1/64 T,1/64,1/64 D,1/32 T,1/32,1/32 D,1/16 T,1/16,1/16 D,1/8 T,1/8,1/8 D,1/4 T,1/4,1/4 D,1/2 T,1/2,1/2 D,4 quarters,8 quarters}>Repeat Every
+slider62:p_preview_init=1<0,2,1{Original Initialization,Settled Silence,Warmed Up}>Preview Initialization
+slider63:p_preview_focus=50<0,100,1>Preview Focus (%)
+
+import lib/memory.jsfx-inc
+import lib/metering.jsfx-inc
+import lib/filters.jsfx-inc
+import lib/analysis.jsfx-inc
+import lib/telemetry.jsfx-inc
+import lib/graph.jsfx-inc
+import lib/effective-gain.jsfx-inc
+import lib/display-fields.jsfx-inc
+import dsp/Pyewacket.jsfx-inc
+import dsp/pyewacket-preview.jsfx-inc
+import lib/pyewacket-fold-map.jsfx-inc
+import lib/pyewacket-display-controls.jsfx-inc
+
+@init
+ext_noinit=1;ext_nodenorm=1;ext_tail_size=-1;
+memory.ad_memory_init(0);
+audio_rows=memory.ad_memory_alloc(8192*8);
+gui_rows=memory.ad_memory_alloc(8192*8);
+gui_scratch=memory.ad_memory_alloc(8);
+wave_buckets=memory.ad_memory_alloc(8192*6);
+gain_buckets=memory.ad_memory_alloc(8192*3);
+preview_buckets=memory.ad_memory_alloc(2048*10);
+preview_gain_buckets=memory.ad_memory_alloc(2048*3);
+preview_chase_buckets=memory.ad_memory_alloc(2048);
+reference_buckets=memory.ad_memory_alloc(2048*4);
+overview_buckets=memory.ad_memory_alloc(2048*10);
+live_energy_memory=memory.ad_memory_alloc(131072*2);
+live.blur_data=memory.ad_memory_alloc(8192*2);
+preview.engine.blur_data=memory.ad_memory_alloc(8192*2);
+preview.energy_memory=memory.ad_memory_alloc(131072*2);
+preview.capacity=65536;
+preview.data=memory.ad_memory_alloc(preview.capacity*10);
+preview.scratch=memory.ad_memory_alloc(preview.capacity*10);
+preview.gain_data=memory.ad_memory_alloc(preview.capacity*3);
+preview.gain_scratch=memory.ad_memory_alloc(preview.capacity*3);
+preview.chase_data=memory.ad_memory_alloc(preview.capacity);
+preview.chase_scratch=memory.ad_memory_alloc(preview.capacity);
+preview.parameters=memory.ad_memory_alloc(64);
+reference.wave=memory.ad_memory_alloc(preview.capacity*3);
+reference.gain=memory.ad_memory_alloc(preview.capacity);
+reference.active=0;
+preview.initialized=preview.generation=preview.completed=preview.running=0;
+preview.stimulus_revision=0;
+view.previous_total=view.dragging=view.click_pending=view.was_down=0;
+plot_cache.cached_generation=overview.cached_generation=0;
+history.ad_history_init(audio_rows,8192,2,2);
+input_peak.ad_extrema_reset();output_peak.ad_extrema_reset();
+live.pw_engine_reset();
+
+function pw_visibility() local(ext input timing dynamics shape detector processing hist prev preview_controls) (
+  ext=p_mode==1;
+  input=ext&&(p_page==0||p_page==1);timing=ext&&(p_page==0||p_page==2);
+  dynamics=ext&&(p_page==0||p_page==3);shape=ext&&(p_page==0||p_page==4);
+  detector=ext&&(p_page==0||p_page==5);processing=ext&&(p_page==0||p_page==6);
+  hist=p_page==7;prev=p_page==8;preview_controls=prev&&p_preview_on;
+  slider_show(p_release,!ext&&p_page<7);
+  slider_show(p_sensitivity,input);slider_show(p_drive,input||shape);
+  slider_show(p_timing,timing);
+  slider_show(p_attack_ms,timing&&!p_timing);slider_show(p_release_ms,timing&&!p_timing);
+  slider_show(p_attack_div,timing&&p_timing);slider_show(p_release_div,timing&&p_timing);
+  slider_show(p_amount,dynamics);slider_show(p_fold,dynamics);slider_show(p_starvation,dynamics);
+  slider_show(p_shape,shape);slider_show(p_shape_curve,shape&&p_shape==2);
+  slider_show(p_blur,shape);slider_show(p_tracking,shape&&p_blur>0);
+  slider_show(p_blur_mode,shape&&p_blur>0);slider_show(p_blur_ms,shape&&p_blur>0&&p_blur_mode);
+  slider_show(p_dhp_on,detector);slider_show(p_dhp,detector&&p_dhp_on);
+  slider_show(p_dlp_on,detector);slider_show(p_dlp,detector&&p_dlp_on);
+  slider_show(p_threshold_on,detector);slider_show(p_threshold_db,detector&&p_threshold_on);
+  slider_show(p_detector_curve,detector);
+  slider_show(p_php_on,processing);slider_show(p_php,processing&&p_php_on);
+  slider_show(p_plp_on,processing);slider_show(p_plp,processing&&p_plp_on);
+  slider_show(p_wet,ext&&(p_page==0||p_page==6));
+  slider_show(p_reserved_dsp_1,0);slider_show(p_reserved_dsp_2,0);
+  slider_show(p_reserved_dsp_3,0);slider_show(p_reserved_dsp_4,0);
+  slider_show(p_reserved_dsp_5,0);slider_show(p_reserved_dsp_6,0);
+  slider_show(p_reserved_dsp_7,0);slider_show(p_reserved_dsp_8,0);
+  slider_show(p_wave_on,hist);slider_show(p_gain_on,hist);
+  slider_show(p_freeze,hist);slider_show(p_history,hist);
+  slider_show(p_gain_display,hist);slider_show(p_gain_window,hist);
+  slider_show(p_envelope_display,hist);slider_show(p_signal_range,hist&&p_envelope_display<2);
+  slider_show(p_signal_floor,hist&&p_envelope_display==2);slider_show(p_signal_ceiling,hist&&p_envelope_display==2);
+  slider_show(p_preview_on,prev);slider_show(p_reserved_preview,0);
+  slider_show(p_preview_beats,preview_controls);
+  slider_show(p_preview_shape,preview_controls);slider_show(p_preview_width,preview_controls);
+  slider_show(p_preview_level,preview_controls);slider_show(p_preview_tilt,preview_controls);
+  slider_show(p_preview_sync,preview_controls);
+  slider_show(p_preview_interval,preview_controls&&p_preview_sync==0);
+  slider_show(p_preview_div,preview_controls&&p_preview_sync==1);
+  slider_show(p_preview_init,preview_controls);slider_show(p_preview_focus,preview_controls);
+);
+
+function pw_prepare() local(rate bpm) (
+  rate=srate>0?srate:44100;bpm=tempo>0?tempo:120;
+  last_fs!=srate?live.blur_pos=live.blur_count=0;
+  last_fs=srate;last_tempo=tempo;
+  atomic_set(preview_host_bpm,bpm);
+  live.pw_engine_prepare(rate,bpm);
+  live_energy.ad_energy_prepare(live_energy_memory,131072,p_gain_window*0.001*rate);
+  history.interval=max(1,floor(rate/750));
+);
+
+function pw_graph_layout() (
+  g.top=gfx_h>=150?25:21;g.header=gfx_h>=150?22:16;
+  g.gap=gfx_h>=150?8:3;
+  g.width=max(12,gfx_w-16);
+  g.history_footer=gfx_h>=180?17:3;
+  g.preview_footer=p_preview_on?(gfx_h>=265?47:gfx_h>=180?21:3):4;
+  g.height=max(0,gfx_h-g.top-3*g.header-2*g.gap-g.history_footer-g.preview_footer)/
+    max(1,p_wave_on+p_gain_on+p_preview_on);
+  g.wave_y=g.top;g.wave_h=g.header+p_wave_on*g.height;
+  g.gain_y=g.wave_y+g.wave_h+g.gap;g.gain_h=g.header+p_gain_on*g.height;
+  g.preview_y=g.gain_y+g.gain_h+g.gap+g.history_footer;
+  g.preview_h=g.header+p_preview_on*g.height;
+  g.sidebar=p_preview_on&&gfx_w>=650&&gfx_h-g.preview_y>=151;
+  g.settings_width=min(320,max(242,floor(gfx_w*0.35)));
+  g.preview_width=g.sidebar?g.width-g.settings_width-8:g.width;
+);
+
+function pw_preview_overview(start duration phrase)
+instance(x y w h ylo yhi cached_generation cached_count)
+local(left right count) (
+  ylo=0;yhi=max(0.00001,1.08*preview.shown_input_peak);
+  ad_ui_grid();gfx_rect(x,y,w,h,0);
+  left=x+w*max(0,min(1,start/phrase));
+  right=x+w*max(0,min(1,(start+duration)/phrase));
+  gfx_set(0.26,0.52,0.44,view.dragging&&view.overview_drag?0.43:0.22);
+  gfx_rect(left,y,max(2,right-left),h);
+  gfx_set(0.36,0.64,0.56,0.8);
+  gfx_rect(left,y,max(2,right-left),h,0);
+  count=max(1,min(2048,min(preview.shown_bins,floor(w))));
+  cached_generation!=preview.completed||cached_count!=count ? (
+    pw_preview_reduce(preview.data,preview.shown_bins,overview_buckets,count);
+    cached_generation=preview.completed;cached_count=count;
+  );
+  ad_input_color(1);this.ad_preview_draw_trace(overview_buckets,count,10,1,2,5,1);
+);
+
+function pw_preview_time_grid(labels) (
+  g.zoomed?this.pw_preview_zoom_grid(g.start,g.seconds,preview.shown_release_at,labels):
+    this.ad_preview_grid(g.seconds,g.quarters,labels);
+);
+
+function pw_preview_crop(first bins count)
+instance(cached_generation cached_first cached_bins cached_count) (
+  cached_generation!=preview.completed||cached_first!=first||cached_bins!=bins||cached_count!=count ? (
+    pw_preview_reduce(preview.data+10*first,bins,preview_buckets,count);
+    pw_preview_gain_reduce(preview.gain_data+3*first,bins,preview_buckets,preview_gain_buckets,count);
+    pw_preview_reduce_chase(preview.chase_data+first,bins,preview_chase_buckets,count);
+    cached_generation=preview.completed;cached_first=first;cached_bins=bins;cached_count=count;
+  );
+);
+
+function pw_preview_legend(ready fold_at)
+local(left right baseline) (
+  left=10;right=8+g.preview_width;baseline=gfx_h-33;
+  ready&&g.preview_width>=310 ? (
+    left=pw_draw_preview_formula(right,baseline,preview.shown_amount,preview.shown_wet,preview.shown_band)+10;
+  ) : (
+    ad_ui_gain(0.38);ad_caption_key(left,baseline,"X/Y gap",1);left+=77;
+  );
+  reference.active&&right-left>=47 ? (
+    ad_ui_reference(0.8);ad_caption_key(left,baseline,"Ref",0);left+=47;
+  );
+  g.show_preview_chase&&right-left>=66 ? (
+    pw_chase_color(1);ad_caption_key(left,baseline,"C Chase",0);left+=66;
+  );
+  fold_at>=0&&right-left>=84 ? (
+    sprintf(#fold_marker,"Fold > %.0f%%",100*fold_at);
+    gfx_set(0.86,0.47,0.40,0.85);ad_caption_key(left,baseline,#fold_marker,1);
+  );
+);
+
+function pw_draw_response_preview()
+local(ready focus amplitude floor_level labels lane_gap body_bottom fold_at
+  hover fraction pixel row lo hi reading weight total minimum first limit seconds_per_bin
+  nav_top overview_h cursor_ms source_bin ref_gain input_row) (
+  ready=preview.completed;
+  total=ready?preview.shown_seconds:max(1,preview.total)/max(1,preview.fs);
+  previewplot.ad_history_panel(8,g.preview_y,g.preview_width,g.preview_h,total);
+  previewplot.ad_graph_body(g.header);
+  g.preview_overview=g.show_preview_chase=0;
+  !p_preview_on ? (
+    previewplot.ad_history_caption("Response Preview",0,0,g.header,g.headers_interactive);
+  ) : (
+    g.start=0;g.seconds=total;g.zoomed=0;g.source_bins=0;
+    g.quarters=ready?preview.shown_quarters:max(1,total*preview.tempo_bpm/60);
+    first=0;
+    ready ? (
+      seconds_per_bin=total/preview.shown_bins;
+      minimum=min(total,max(0.005,64*seconds_per_bin));
+      overview_h=view.previous_total==total&&view.span<total&&previewplot.h>=172?22:0;
+      nav_top=previewplot.y+(overview_h?overview_h+18:0);
+      view.pw_preview_navigate(total,minimum,previewplot.x,nav_top,previewplot.w,
+        previewplot.y+previewplot.h-nav_top,previewplot.y+14,overview_h,!settings.open&&!settings.drag_id);
+      first=min(preview.shown_bins-1,floor(view.start/seconds_per_bin));
+      limit=min(preview.shown_bins,ceil((view.start+view.span)/seconds_per_bin));
+      g.source_bins=max(1,limit-first);
+      g.zoomed=view.span<total;
+      g.start=first*seconds_per_bin;g.seconds=g.source_bins*seconds_per_bin;
+    );
+    preview.running ? (
+      g.progress=100*(preview.index+preview.warm_total)/(preview.total+preview.warm_total);
+      sprintf(#preview_title,"%s | %.0f%%",ad_preview_shape_name(p_preview_shape),g.progress);
+    ) : (
+      g.shape_name=ad_preview_shape_name(ready?preview.shown_shape:p_preview_shape);
+      g.zoomed?sprintf(#preview_title,"%s | %.3g s view",g.shape_name,g.seconds):
+        sprintf(#preview_title,"%s | Full Phrase",g.shape_name);
+    );
+    previewplot.ad_history_caption(#preview_title,3,1,g.header,g.headers_interactive);
+
+    g.preview_overview=g.zoomed&&previewplot.h>=172;
+    g.preview_overview ? (
+      overview.x=previewplot.x;overview.w=previewplot.w;overview.y=previewplot.y+14;overview.h=22;
+      ad_ui_muted();gfx_x=overview.x;gfx_y=previewplot.y+1;gfx_drawstr("Full Test Signal");
+      overview.pw_preview_overview(g.start,g.seconds,total);
+      previewplot.y+=overview.h+18;previewplot.h-=overview.h+18;
+    );
+
+    g.show_preview_chase=previewplot.h>=60;
+    lane_gap=4;
+    labels=g.preview_footer>=21;
+    body_bottom=previewplot.y+previewplot.h;
+    foldplot.x=previewplot.x;foldplot.w=previewplot.w;
+    foldplot.h=g.show_preview_chase?floor(previewplot.h*0.32):0;
+    previewplot.h-=foldplot.h+lane_gap*g.show_preview_chase;
+    foldplot.y=previewplot.y+previewplot.h+lane_gap;
+
+    g.plot_bins=max(1,min(2048,min(g.source_bins,floor(previewplot.w))));
+    focus=p_preview_focus*0.01;
+    amplitude=ready?max(0.00001,1.1*preview.shown_peak):g.amplitude;
+    floor_level=min(preview.shown_output_floor,preview.shown_copy_floor);
+    reference.active ? (
+      amplitude=max(amplitude,1.1*reference.peak);
+      floor_level=min(floor_level,reference.floor_level);
+    );
+    previewplot.ad_preview_wave_axis(1.1*floor_level,amplitude);
+    previewplot.pw_preview_time_grid(labels&&!g.show_preview_chase);
+    ready ? (
+      plot_cache.pw_preview_crop(first,g.source_bins,g.plot_bins);
+      previewplot.pw_preview_difference(preview_buckets,g.plot_bins);
+      ad_input_color(1-0.65*focus);
+      previewplot.ad_preview_draw_trace(preview_buckets,g.plot_bins,10,1,2,5,0);
+      ad_ui_shaped(0.8);
+      previewplot.ad_preview_draw_trace(preview_buckets,g.plot_bins,10,7,8,9,0);
+      reference.active ? (
+        reference.pw_preview_reference_crop(first,g.source_bins,g.plot_bins,reference_buckets);
+        ad_ui_reference(0.55);
+        previewplot.ad_preview_draw_trace(reference_buckets,g.plot_bins,4,1,2,3,0);
+      );
+      ad_ui_output(0.35+0.65*focus);
+      previewplot.ad_preview_draw_trace(preview_buckets,g.plot_bins,10,3,4,6,0);
+    );
+
+    fold_at=-1;
+    g.show_preview_chase ? (
+      ready?fold_at=pw_fold_chase(preview.shown_amount,preview.shown_fold,preview.shown_starvation);
+      foldplot.pw_preview_time_grid(labels);
+      foldplot.pw_fold_axis(fold_at);
+      ready?foldplot.pw_fold_trace(preview_chase_buckets,g.plot_bins,fold_at);
+    );
+
+    hover=g.preview_footer>=47&&ready&&!settings.open&&!view.dragging&&mouse_x>=previewplot.x&&
+      mouse_x<previewplot.x+previewplot.w&&mouse_y>=previewplot.y&&mouse_y<body_bottom;
+    hover ? (
+      fraction=(mouse_x-previewplot.x)/previewplot.w;
+      pixel=floor(fraction*g.plot_bins);
+      row=preview_gain_buckets+3*pixel;
+      cursor_ms=1000*(g.start+fraction*g.seconds);
+      row[0]>0 ? (
+        lo=ad_energy_db(row[1]);hi=ad_energy_db(row[2]);
+        hi-lo<0.25?sprintf(#preview_gain_value,"%+.1f dB",0.5*(lo+hi)):
+          sprintf(#preview_gain_value,"%+.1f to %+.1f dB",lo,hi);
+      ) : (
+        row=preview_buckets+10*pixel;
+        strcpy(#preview_gain_value,row[1]==0&&row[2]==0?"Input silent":"No gain reading");
+      );
+      strcpy(#reference_gain_delta,"");
+      reference.active&&reference.gain_window===preview.shown_gain_window ? (
+        source_bin=first+floor(fraction*g.source_bins);
+        row=preview.gain_data+3*source_bin;input_row=preview.data+10*source_bin;
+        ref_gain=reference.gain[source_bin];
+        ref_gain>=0&&row[0]>0&&(input_row[1]!=0||input_row[2]!=0) ? (
+          lo=ad_energy_db(row[2]);
+          sprintf(#preview_gain_value,"%+.1f dB",lo);
+          sprintf(#reference_gain_delta,"   |   %+.1f dB vs ref",lo-ad_energy_db(ref_gain));
+        );
+      );
+      reading=preview_chase_buckets[pixel];
+      weight=preview.shown_mode?pw_shaped_weight(reading*preview.shown_amount,preview.shown_fold,preview.shown_starvation):
+        pw_original_shaped_weight(reading);
+      gfx_set(0.81,0.85,0.85,0.65);gfx_line(mouse_x,previewplot.y,mouse_x,body_bottom);
+    );
+    g.preview_footer>=47 ? (
+      pw_preview_legend(ready,fold_at);
+      strcpy(#preview_readout,"");
+      hover ? (
+        g.show_preview_chase?sprintf(#preview_readout,"%.1f ms   |   %s%s   |   C %.0f%%   |   W %.0f%%",
+          cursor_ms,#preview_gain_value,#reference_gain_delta,100*reading,100*weight):
+          sprintf(#preview_readout,"%.1f ms   |   %s%s",cursor_ms,#preview_gain_value,#reference_gain_delta);
+      ) : ready&&preview.shown_measurements ? (
+        sprintf(#preview_readout,"Phrase: Peak %+.1f dB  |  Energy %+.1f dB  |  Crest %+.1f dB",
+          preview.shown_peak_db,preview.shown_energy_db,preview.shown_crest_db);
+      );
+      ad_ui_muted();gfx_x=10;gfx_y=gfx_h-17;
+      gfx_drawstr(#preview_readout,0,8+g.preview_width,gfx_h);
+    );
+  );
+);
+pw_prepare();pw_visibility();
+
+@slider
+pw_prepare();pw_visibility();
+
+@block
+srate!=last_fs||tempo!=last_tempo ? pw_prepare();
+
+@sample
+input_peak.ad_extrema_stereo(spl0,spl1);
+live.pw_engine_tick(spl0,spl1);
+spl0=live.out_l;spl1=live.out_r;
+output_peak.ad_extrema_stereo(spl0,spl1);
+live_energy.ad_energy_tick(live.input_l,live.input_r,live.mixed_l,live.mixed_r);
+history.clock+=1/srate;history.count+=1;
+history.count>=history.interval ? (
+  frame=history.ad_history_begin();
+  input_peak.ad_extrema_write(frame);output_peak.ad_extrema_write(frame+2);
+  frame[4]=live_energy.ad_energy_ratio();
+  frame[5]=p_mode&&(p_php_on||p_plp_on||live.php.mix>=0.000000000001||live.plp.mix>=0.000000000001);
+  history.ad_history_commit();history.count=0;
+);
+
+@gfx 760 570
+gfx_clear=0x191715;ad_ui_body_font();
+pw_graph_layout();
+g.header_clicked=0;
+g.headers_interactive=!settings.open&&!(settings.drag_id&&(mouse_cap&1));
+(mouse_cap&3)==1&&!(settings.previous_buttons&1)&&g.headers_interactive ? (
+  g.header_clicked=settings.st_ui_graph_toggle(42,g.wave_y,g.width,g.header)||
+    settings.st_ui_graph_toggle(43,g.gain_y,g.width,g.header)||
+    settings.st_ui_graph_toggle(52,g.preview_y,g.preview_width,g.header);
+  g.header_clicked?pw_graph_layout();
+);
+!p_freeze?history.ad_history_copy(gui_rows,gui_scratch);
+g.seq=history.cached;g.latest=gui_rows+8*(g.seq%8192);
+g.ratio=g.seq>0?g.latest[6]:-1;
+g.band=g.seq>0?g.latest[7]:p_mode&&(p_php_on||p_plp_on);
+g.amplitude=pow(2,p_signal_range-2);g.floor=-24*(p_signal_floor+1);
+
+gfx_h>=150 ? (
+  sprintf(#title,"RC Pyewacket | %s | %s",p_mode?"Extended":"Original",p_freeze?"Frozen":"Live");
+  g.title_right=g.sidebar?gfx_w-8:gfx_w-86;
+  ad_ui_fit_font(#title,16,g.title_right-10,21);
+  ad_ui_text();gfx_x=10;gfx_y=2;gfx_drawstr(#title,4,g.title_right,23);
+  ad_ui_body_font();
+);
+
+wave.ad_history_panel(8,g.wave_y,g.width,g.wave_h,p_history);
+gainplot.ad_history_panel(8,g.gain_y,g.width,g.gain_h,p_history);
+wave.ad_graph_body(g.header);gainplot.ad_graph_body(g.header);
+g.pixels=max(2,min(8192,floor(wave.w)));
+p_wave_on ? (
+  waveform.ad_history_reduce(gui_rows,8192,8,g.seq,p_history,g.pixels,wave_buckets,2,6);
+  wave.ad_signal_axis(p_envelope_display,g.amplitude,g.floor,p_signal_ceiling);
+  wave.ad_time_grid(!p_gain_on&&g.history_footer>=17);
+  wave.ad_signal_trace(wave_buckets,g.pixels,6,0,p_envelope_display,0,g.floor);
+  wave.ad_signal_trace(wave_buckets,g.pixels,6,1,p_envelope_display,1,g.floor);
+);
+wave.ad_history_caption(p_envelope_display==0?"Stereo Waveform":
+  p_envelope_display==1?"Stereo Peak":"Stereo Peak (dBFS)",1,p_wave_on,g.header,g.headers_interactive);
+p_gain_on ? (
+  ad_gain_history_reduce(gui_rows,8192,8,g.seq,p_history,g.pixels,gain_buckets,6);
+  gainplot.ad_measured_axis(p_gain_display);
+  gainplot.ad_time_grid(g.history_footer>=17);
+  gainplot.ad_measured_trace(gain_buckets,g.pixels,1);
+);
+g.unit=p_gain_display?"x":"dB";
+sprintf(#gain_title,"%sEffective Gain (%s)",g.band?"Broadband ":"",g.unit);
+p_gain_on && g.width>=320 ? (
+  gfx_x=10;gfx_y=g.gain_y;
+  g.ratio<0?strcpy(#gain_value,"No input"):
+    p_gain_display?sprintf(#gain_value,"%.2fx",sqrt(g.ratio)):
+    g.ratio==0?strcpy(#gain_value,"-inf dB"):sprintf(#gain_value,"%+.1f dB",ad_energy_db(g.ratio));
+  gfx_measurestr(#gain_value,g.readout_w,g.readout_h);
+);
+gainplot.ad_history_caption(#gain_title,0,p_gain_on,g.header,g.headers_interactive);
+p_gain_on && g.width>=320 ? (
+  ad_ui_muted();gfx_x=8+g.width-g.readout_w-9;gfx_y=g.gain_y;
+  gfx_drawstr(#gain_value,4,8+g.width-6,g.gain_y+g.header);
+);
+
+p_preview_on ? (
+  preview.pw_preview_snapshot(srate>0?srate:44100,max(1,atomic_get(preview_host_bpm))) ?
+    preview.pw_preview_start();
+  reference.active&&reference.stimulus!=preview.stimulus_revision?reference.active=0;
+  g.deadline=time_precise()+0.004;g.chunks=0;
+  while(preview.running&&g.chunks<64&&(g.chunks==0||time_precise()<g.deadline)) (
+    preview.pw_preview_advance(512);g.chunks+=1;
+  );
+  !preview.running&&preview.completed!=preview.generation?preview.pw_preview_publish();
+);
+pw_draw_response_preview();
+settings.pw_ui_draw(g.sidebar,g.preview_y,g.settings_width,g.header_clicked);

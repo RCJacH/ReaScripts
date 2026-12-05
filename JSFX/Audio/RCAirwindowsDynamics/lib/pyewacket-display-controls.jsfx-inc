@@ -1,0 +1,84 @@
+// MIT; Copyright (c) 2026 RCJacH. Pyewacket display preferences.
+@init
+function pw_ui_reference_button(x y w)
+local(ready) (
+  ready=preview.completed&&preview.shown_stimulus_revision==preview.stimulus_revision;
+  this.st_ui_reference_button(x,y,w,ready,reference.active) ?
+    reference.pw_preview_reference_toggle();
+);
+
+function pw_ui_panel(px py pw ph popup)
+instance(x y field_w field_h row_count columns page tab next_field open)
+local(row_stride rows entries page_count tabs_width repeat_mode stereo_display length_format reference_height) (
+  x=px;y=py;
+  columns=pw>=178?2:1;
+  field_w=(pw-12-(columns-1)*4)/columns;
+  field_h=ph>=119?28:24;
+  row_stride=field_h+2;
+  ad_ui_surface();gfx_rect(px,py,pw,ph);
+  ad_ui_grid();gfx_rect(px,py,pw,ph,0);
+  tabs_width=(pw-(popup?34:16))*0.5;
+  this.st_ui_button(px+6,py+4,tabs_width,18,"Preview",tab==0)?(tab=0;page=0;);
+  this.st_ui_button(px+10+tabs_width,py+4,tabs_width,18,"History",tab==1)?(tab=1;page=0;);
+  popup && this.st_ui_button(px+pw-21,py+4,16,18,"x",0)?open=0;
+  reference_height=tab==0&&p_preview_on?22:0;
+  repeat_mode=p_preview_sync;stereo_display=p_envelope_display;
+  entries=tab==0?8+(repeat_mode!=2):6+(stereo_display==2);
+  rows=max(1,floor((ph-reference_height-29)/row_stride));
+  row_count=entries>columns*rows?max(1,floor((ph-reference_height-48)/row_stride)):rows;
+  page_count=max(1,ceil(entries/(columns*row_count)));
+  page=min(page,page_count-1);
+  next_field=0;
+  tab==0 ? (
+    this.st_ui_number(54,"Phrase Length","%.2f qn",3,128,0.25,8,4);
+    this.st_ui_shape_choice(55,2);
+    length_format=field_w<105?"%.1f%%":repeat_mode==2?"%.1f%% of window":"%.1f%% of repeat";
+    this.st_ui_number(56,p_preview_shape==3?"Decay Time (T60)":"Event Length",length_format,1,400,0.1,100,100);
+    this.st_ui_number(57,"Preview Level","%+.1f dBFS",-48,12,0.1,0,-12);
+    this.st_ui_number(58,"Phrase Tilt","%+.1f dB",-24,24,0.1,0,0);
+    this.st_ui_choice(59,"Repeat","Free|Tempo Sync|Once",1);
+    repeat_mode==0 ? this.st_ui_number(60,"Repeat Every","%.0f ms",10,10000,1,500,500):
+      repeat_mode==1 ? this.st_ui_choice(61,"Repeat Every",st_ui_note_choices(),13);
+    this.st_ui_choice(62,"Initialization","Original Initialization|Settled Silence|Warmed Up",1);
+    this.st_ui_number(63,"Focus","%.0f%%",0,100,1,0,50);
+  ) : (
+    this.st_ui_choice(44,"Freeze Both","Live|Frozen",0);
+    this.st_ui_number(45,"Time Range","%.2f s",0.25,10,0.01,3,6);
+    this.st_ui_choice(46,"Effective Gain Scale","dB|Linear",0);
+    this.st_ui_number(47,"Gain Window","%.1f ms",2,100,0.1,10,10);
+    this.st_ui_choice(48,"Stereo Display","Linear Waveform|Linear Peak|Logarithmic Peak",0);
+    stereo_display<2 ? this.st_ui_choice(49,"Signal Range","0.25|0.5|1|2|4|8",2):(
+      this.st_ui_choice(50,"Signal Floor","-24 dBFS|-48 dBFS|-72 dBFS|-96 dBFS",2);
+      this.st_ui_number(51,"Signal Ceiling","%+.0f dBFS",0,48,1,0,24);
+    );
+  );
+  reference_height ?
+    this.pw_ui_reference_button(px+6,py+ph-(page_count>1?43:22),pw-12);
+  page_count>1 ? (
+    this.st_ui_button(px+6,py+ph-20,23,17,"<",0)?page=max(0,page-1);
+    this.st_ui_button(px+pw-29,py+ph-20,23,17,">",0)?page=min(page_count-1,page+1);
+    ad_ui_muted();gfx_x=px+33;gfx_y=py+ph-18;
+    gfx_printf("%d / %d",page+1,page_count);
+  );
+);
+
+function pw_ui_draw(sidebar panel_y panel_w header_clicked)
+instance(pressed open page)
+local(width height left top button_y) (
+  this.st_ui_mouse_begin(header_clicked);
+  sidebar ? (
+    open=0;
+    this.pw_ui_panel(gfx_w-panel_w-8,panel_y,panel_w,gfx_h-panel_y-8,0);
+  ) : (
+    button_y=gfx_h>=150?3:2;
+    this.st_ui_button(max(3,gfx_w-80),button_y,72,19,"Settings",open)?(open=!open;page=0;);
+    open ? (
+      width=min(320,gfx_w-12);left=gfx_w-width-6;top=button_y+22;
+      height=max(55,min(245,gfx_h-top-6));
+      pressed && mouse_y>=top &&
+        (mouse_x<left||mouse_x>=left+width||mouse_y>=top+height)?open=0;
+      open?this.pw_ui_panel(left,top,width,height,1);
+    );
+  );
+  this.st_ui_mouse_end(header_clicked);
+);

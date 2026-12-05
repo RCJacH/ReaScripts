@@ -1,0 +1,10 @@
+// MIT; Copyright (c) 2026 RCJacH. Generic scalar utilities.
+@init
+function ad_db_gain(db) (exp(db*0.1151292546497022842););
+function ad_gain_db(g) (20*log(max(0.000000000001,abs(g)))/log(10););
+function ad_extrema_reset() instance(lo hi) (lo=1000000000000000000000000000000;hi=-1000000000000000000000000000000;);
+function ad_extrema_tick(x) instance(lo hi) (lo=min(lo,x);hi=max(hi,x););
+function ad_extrema_stereo(l r) instance(lo hi) (
+  lo=min(lo,min(l,r));hi=max(hi,max(l,r));
+);
+function ad_extrema_write(ptr) instance(lo hi) (ptr[0]=lo;ptr[1]=hi;this.ad_extrema_reset(););

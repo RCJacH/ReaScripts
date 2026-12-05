@@ -1,0 +1,205 @@
+// MIT; Copyright (c) 2026 RCJacH. Shared native-slider widgets.
+@init
+function st_ui_write(id value) (
+  slider(id)=value;
+  sliderchange(slider(id));
+  slider_automate(slider(id));
+);
+function st_ui_end_touch(id) (slider_automate(slider(id),1););
+function st_ui_commit(id value) (
+  slider(id)!==value ? (st_ui_write(id,value);st_ui_end_touch(id););
+);
+function st_ui_graph_toggle(id y width height) local(hit) (
+  hit=mouse_x>=8 && mouse_x<8+width && mouse_y>=y && mouse_y<y+height;
+  hit?st_ui_commit(id,!slider(id));
+  hit;
+);
+function st_ui_note_choices() (
+  "1/64 T|1/64|1/64 D|1/32 T|1/32|1/32 D|1/16 T|1/16|1/16 D|1/8 T|1/8|1/8 D|1/4 T|1/4|1/4 D|1/2 T|1/2|1/2 D|4 quarters|8 quarters";
+);
+
+function st_ui_reset_menu(id default_value)
+instance(left top field_h hover context_pressed drag_id) (
+  hover && context_pressed && !drag_id ? (
+    gfx_x=left;gfx_y=top+field_h;
+    gfx_showmenu("Reset to default")==1 ? st_ui_commit(id,default_value);
+  );
+);
+
+function st_ui_button(x y w h label active)
+instance(pressed drag_id) local(hover) (
+  hover=!drag_id && mouse_x>=x && mouse_x<x+w && mouse_y>=y && mouse_y<y+h;
+  hover && (mouse_cap&1) ? gfx_set(0.24,0.39,0.35,1):
+    hover?gfx_set(0.25,0.29,0.30,1):
+    active?gfx_set(0.20,0.31,0.29,1):gfx_set(0.15,0.16,0.17,1);
+  gfx_rect(x,y,w,h);
+  ad_ui_text();gfx_x=x+5;gfx_y=y;
+  ad_ui_fit_font(label,14,w-8,h-2);
+  gfx_drawstr(label,4,x+w-3,y+h);
+  ad_ui_body_font();
+  hover&&pressed;
+);
+
+function st_ui_reference_button(x y w ready active) local(label) (
+  label=active?"Clear Reference":ready?"Hold Reference":"Waiting for Preview";
+  this.st_ui_button(x,y,w,18,label,active)&&(active||ready);
+);
+
+function st_ui_field(id label)
+instance(x y field_w field_h columns row_count page next_field visible left top hover drag_id)
+local(position) (
+  position=next_field-page*columns*row_count;next_field+=1;
+  visible=position>=0 && position<columns*row_count;
+  visible ? (
+    left=x+6+(position%columns)*(field_w+4);
+    top=y+26+floor(position/columns)*(field_h+2);
+    hover=!drag_id && mouse_x>=left && mouse_x<left+field_w && mouse_y>=top && mouse_y<top+field_h;
+    drag_id==id || (hover && (mouse_cap&3)) ? gfx_set(0.19,0.31,0.28,1):
+      hover?gfx_set(0.21,0.24,0.25,1):gfx_set(0.135,0.146,0.153,1);
+    gfx_rect(left,top,field_w,field_h);
+    hover || drag_id==id ? (
+      ad_ui_output(drag_id==id?0.85:0.42);gfx_rect(left,top,field_w,field_h,0);
+    );
+    ad_ui_muted();gfx_x=left+5;gfx_y=top;
+    gfx_drawstr(label,0,left+field_w-4,top+13);
+  );
+  visible;
+);
+
+function st_ui_field_value(text right)
+instance(left top field_h) local(bottom) (
+  ad_ui_text();gfx_x=left+5;gfx_y=top+(field_h>=28?12:10);
+  bottom=top+field_h-1;
+  field_h>=28 ? ad_ui_fit_font(text,14,right-gfx_x,bottom-gfx_y);
+  gfx_drawstr(text,4,right,bottom);
+  ad_ui_body_font();
+);
+
+function st_ui_select(id label choices value default_value)
+instance(left top field_w field_h hover pressed)
+local(item start finish length selected arrow_y) (
+  selected=0;
+  this.st_ui_field(id,label) ? (
+    this.st_ui_reset_menu(id,default_value);
+    item=0;start=0;length=strlen(choices);
+    while(item<value && start<length) (
+      str_getchar(choices,start)==124?item+=1;
+      start+=1;
+    );
+    finish=start;
+    while(finish<length && str_getchar(choices,finish)!=124) (finish+=1;);
+    strcpy_substr(#st_ui_value,choices,start,finish-start);
+    this.st_ui_field_value(#st_ui_value,left+field_w-14);
+    arrow_y=top+floor(field_h*0.5)+4;
+    gfx_line(left+field_w-11,arrow_y,left+field_w-8,arrow_y+3);
+    gfx_line(left+field_w-8,arrow_y+3,left+field_w-5,arrow_y);
+    hover && pressed ? (
+      strcpy_substr(#st_ui_menu,choices,0,start);
+      strcat(#st_ui_menu,"!");
+      strcpy_from(#st_ui_tail,choices,start);strcat(#st_ui_menu,#st_ui_tail);
+      gfx_x=left;gfx_y=top+field_h;
+      selected=gfx_showmenu(#st_ui_menu);
+    );
+  );
+  selected;
+);
+function st_ui_choice(id label choices default_value)
+local(value selected) (
+  value=slider(id);selected=this.st_ui_select(id,label,choices,floor(value+0.5),default_value);
+  selected>0 ? st_ui_commit(id,selected-1);
+);
+function st_ui_shape_choice(id default_value)
+local(order value index shape active selected) (
+  // Give related shapes adjacent menu entries while keeping the original slider values.
+  order="257643";value=slider(id);index=0;active=0;
+  strcpy(#st_shape_choices,"");
+  loop(strlen(order),
+    shape=str_getchar(order,index)-48;
+    shape==value?active=index;
+    index>0?strcat(#st_shape_choices,"|");
+    strcat(#st_shape_choices,ad_preview_shape_name(shape));index+=1;
+  );
+  selected=this.st_ui_select(id,"Shape",#st_shape_choices,active,default_value);
+  selected>0 ? st_ui_commit(id,str_getchar(order,selected-1)-48);
+);
+
+function st_ui_number_position(value lo scale exponent) (
+  exponent ? log(1+(value-lo)/scale)/exponent : (value-lo)/scale;
+);
+
+function st_ui_number(id label format lo hi step midpoint default_value)
+instance(left top field_w field_h hover pressed drag_id drag_position last_mouse
+  now click_id click_time down_time down_x down_y drag_moved drag_changed)
+local(value position shift delta wheel exponent scale quantized) (
+  this.st_ui_field(id,label) ? (
+    this.st_ui_reset_menu(id,default_value);
+    value=max(lo,min(hi,slider(id)));
+    // Solve the exponential curve through the endpoints and the given midpoint.
+    exponent=midpoint>lo ? 2*log((hi-midpoint)/(midpoint-lo)) : 0;
+    scale=exponent ? (hi-lo)/(exp(exponent)-1) : hi-lo;
+    position=st_ui_number_position(value,lo,scale,exponent);
+    hover && pressed ? (
+      click_id==id && now-click_time<=0.35 &&
+        abs(mouse_x-down_x)<=5 && abs(mouse_y-down_y)<=5 ? (
+        st_ui_commit(id,default_value);
+        value=default_value;
+      ) : (
+        drag_id=id;drag_position=position;
+        down_time=now;down_x=last_mouse=mouse_x;down_y=mouse_y;
+        drag_moved=drag_changed=0;
+      );
+    );
+    shift=mouse_cap&8;delta=wheel=0;
+    drag_id==id ? (
+      // Ignore click jitter. Keep the fractional position through quantized steps.
+      abs(mouse_x-down_x)>2 || abs(mouse_y-down_y)>5 ? drag_moved=1;
+      drag_moved ? (
+        delta=(mouse_x-last_mouse)/(shift?1000:135);
+        last_mouse=mouse_x;
+        drag_position=max(0,min(1,drag_position+delta));
+        position=drag_position;
+      );
+    ) : hover && mouse_wheel!=0 ? (
+      wheel=mouse_wheel;mouse_wheel=0;click_id=0;
+      delta=wheel/(shift?24000:6000);
+      position=max(0,min(1,position+delta));
+    );
+    delta!=0 ? (
+      quantized=lo+scale*(exponent?exp(position*exponent)-1:position);
+      quantized=max(lo,min(hi,lo+step*floor((quantized-lo)/step+0.5)));
+      wheel && abs(quantized-value)<step*0.5 ?
+        quantized=max(lo,min(hi,value+sign(wheel)*step));
+      quantized!==value ? (
+        drag_id==id?(st_ui_write(id,quantized);drag_changed=1;):st_ui_commit(id,quantized);
+        value=quantized;
+      );
+    );
+    position=st_ui_number_position(value,lo,scale,exponent);
+    ad_ui_output(drag_id==id?1:0.65);gfx_rect(left+1,top+field_h-1,(field_w-2)*position,1);
+    sprintf(#st_ui_value,format,value);
+    this.st_ui_field_value(#st_ui_value,left+field_w-5);
+  );
+);
+
+function st_ui_mouse_begin(header_clicked)
+instance(pressed context_pressed previous_buttons frame_buttons drag_id now
+  click_id click_time down_time down_x down_y drag_moved drag_changed)
+local(buttons) (
+  now=time_precise();
+  buttons=frame_buttons=mouse_cap&3;
+  pressed=!header_clicked&&buttons==1&&!(previous_buttons&1);
+  context_pressed=buttons==2&&!(previous_buttons&2);
+  context_pressed?click_id=0;
+  drag_id && (buttons&1) ? mouse_wheel=0;
+  !(buttons&1) && drag_id ? (
+    drag_changed?st_ui_end_touch(drag_id);
+    !drag_moved && abs(mouse_x-down_x)<=5 && abs(mouse_y-down_y)<=5 ?
+      (click_id=drag_id;click_time=down_time;);
+    drag_id=0;
+  );
+);
+
+function st_ui_mouse_end(header_clicked) instance(pressed click_id previous_buttons frame_buttons) (
+  pressed||header_clicked?click_id=0;
+  previous_buttons=frame_buttons;
+);

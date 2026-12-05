@@ -1,0 +1,43 @@
+// MIT; Copyright (c) 2026 RCJacH. Stereo TPT SVF, Butterworth Q.
+// Scalar states; g and bypass blend are smoothed in stable TPT coordinates.
+@init
+function ad_filter_init() instance(g target_g mix target_mix z1l z2l z1r z2r) (
+  g=target_g=0.1; mix=target_mix=z1l=z2l=z1r=z2r=0;
+);
+function ad_filter_prepare(enabled hz highpass fs)
+instance(target_g target_mix hp smooth) (
+  target_mix=enabled; hp=highpass;
+  target_g=tan($pi*max(5,min(hz,fs*0.45))/fs);
+  smooth=1-exp(-1/(0.005*fs));
+);
+function ad_filter_process(l r)
+instance(g target_g mix target_mix hp smooth z1l z2l z1r z2r out_l out_r)
+local(a1 a2 a3 v1 v2 v3 y) (
+  g+=(target_g-g)*smooth; mix+=(target_mix-mix)*smooth;
+  // While bypassed, no filter arithmetic. Retained states decay on wake.
+  mix<0.000000000001 && !target_mix ? (out_l=l;out_r=r;) : (
+    a1=1/(1+g*(g+sqrt(2)));a2=g*a1;a3=g*a2;
+    v3=l-z2l;v1=a1*z1l+a2*v3;v2=z2l+a2*z1l+a3*v3;
+    z1l=2*v1-z1l;z2l=2*v2-z2l;
+    y=hp?l-sqrt(2)*v1-v2:v2;out_l=l+mix*(y-l);
+    v3=r-z2r;v1=a1*z1r+a2*v3;v2=z2r+a2*z1r+a3*v3;
+    z1r=2*v1-z1r;z2r=2*v2-z2r;
+    y=hp?r-sqrt(2)*v1-v2:v2;out_r=r+mix*(y-r);
+  );
+);
+
+// Frozen target-coefficient complex response, with optional bypass blend.
+// Bilinear Butterworth H(s), s=j*tan(pi*f/fs)/g.
+function ad_filter_response(f fs enabled hz highpass blend)
+instance(re im) local(g u denr deni den2 nr) (
+  !enabled ? (re=1;im=0;) : (
+    g=tan($pi*max(5,min(hz,fs*0.45))/fs);
+    u=tan($pi*min(f,fs*0.499)/fs)/g;
+    denr=1-u*u;deni=sqrt(2)*u;den2=denr*denr+deni*deni;
+    nr=highpass?-u*u:1;
+    re=1+blend*(nr*denr/den2-1);im=blend*(-nr*deni/den2);
+  );
+);
+function ad_complex_product(ar ai br bi) instance(re im) (
+  re=ar*br-ai*bi;im=ar*bi+ai*br;
+);

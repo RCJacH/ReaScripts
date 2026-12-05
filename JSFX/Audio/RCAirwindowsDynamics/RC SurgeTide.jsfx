@@ -1,0 +1,464 @@
+/*
+Copyright (c) 2016 airwindows / Chris Johnson
+Copyright (c) 2026 RCJacH (port and extensions)
+MIT; see LICENSE. Reference: Airwindows SurgeTide, double-precision processor.
+*/
+desc:RC SurgeTide
+tags:dynamics airwindows modulation
+noindex: true
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+// DSP slots stay stable. Display slots below follow native panel order.
+slider1:p_node=0.5<0,1,0.001>Surge Node
+slider2:p_rate=0.3<0,1,0.001>Surge Rate
+slider3:p_wet=1<0,1,0.001>Dry/Wet
+slider4:p_output_db=0<-24,24,0.1>Output Gain (dB)
+slider5:p_mode=0<0,1,1{Original,Extended}>Processing Mode
+slider6:p_sensitivity=12.0411998265592<-48,24,0.1>Sensitivity (dB)
+slider7:p_detector_on=1<0,1,1{Disabled,Enabled}>Detector Sensitivity
+slider8:p_depth=200<0,800,0.1>Linear Depth (%)
+slider9:p_rise=1506.693485810714<1,10000,0.01:log!=100>Nominal Rise (ms)
+slider10:p_fall=113.378684807256<1,10000,0.01:log!=100>Nominal Fall (ms)
+slider11:p_inertia=0.0226757369614512<0.0226757369614512,1000,0.001:log!=1>Inertia (ms reference scale)
+slider12:p_damping=0<0,100,0.1>Damping (%)
+slider13:p_timing=0<0,1,1{Free,Tempo Sync}>Timing Mode
+slider14:p_rise_div=13<0,19,1{1/64 T,1/64,1/64 D,1/32 T,1/32,1/32 D,1/16 T,1/16,1/16 D,1/8 T,1/8,1/8 D,1/4 T,1/4,1/4 D,1/2 T,1/2,1/2 D,4 quarters,8 quarters}>Rise Division
+slider15:p_fall_div=13<0,19,1{1/64 T,1/64,1/64 D,1/32 T,1/32,1/32 D,1/16 T,1/16,1/16 D,1/8 T,1/8,1/8 D,1/4 T,1/4,1/4 D,1/2 T,1/2,1/2 D,4 quarters,8 quarters}>Fall Division
+slider16:p_curve=1<0.25,4,0.001:log!=1>Envelope Curve (exponent)
+slider17:p_gain_mode=0<0,4,1{Subtractive,Log Attenuation,Additive,Bipolar,Custom Range}>Gain Mode
+slider18:p_depth_db=24<0,96,0.1>Log Depth (dB)
+slider19:p_gain_start=1<-8,9,0.01>Start Gain (signed amplitude)
+slider20:p_gain_end=-1<-8,9,0.01>End Gain (signed amplitude)
+slider21:p_min_on=0<0,1,1{Off,On}>Minimum Gain Bound
+slider22:p_min_gain=0<-8,9,0.01>Minimum Gain (signed amplitude)
+slider23:p_max_on=0<0,1,1{Off,On}>Maximum Gain Bound
+slider24:p_max_gain=1<-8,9,0.01>Maximum Gain (signed amplitude)
+slider25:p_dhp_on=0<0,1,1{Off,On}>Detector HPF
+slider26:p_dhp=80<20,20000,1:log!=100>Detector HPF Frequency (Hz)
+slider27:p_dlp_on=0<0,1,1{Off,On}>Detector LPF
+slider28:p_dlp=12000<20,20000,1:log!=4000>Detector LPF Frequency (Hz)
+slider29:p_php_on=0<0,1,1{Off,On}>Processing HPF
+slider30:p_php=200<20,20000,1:log!=200>Processing HPF Frequency (Hz)
+slider31:p_plp_on=0<0,1,1{Off,On}>Processing LPF
+slider32:p_plp=4000<20,20000,1:log!=4000>Processing LPF Frequency (Hz)
+// Available for future DSP controls without moving the display sliders.
+slider33:p_reserved_dsp_1=0<0,1,1>-Reserved DSP 1
+slider34:p_reserved_dsp_2=0<0,1,1>-Reserved DSP 2
+slider35:p_reserved_dsp_3=0<0,1,1>-Reserved DSP 3
+slider36:p_reserved_dsp_4=0<0,1,1>-Reserved DSP 4
+slider37:p_reserved_dsp_5=0<0,1,1>-Reserved DSP 5
+slider38:p_reserved_dsp_6=0<0,1,1>-Reserved DSP 6
+slider39:p_reserved_dsp_7=0<0,1,1>-Reserved DSP 7
+slider40:p_reserved_dsp_8=0<0,1,1>-Reserved DSP 8
+
+slider41:p_page=0<0,6,1{All,Detector,Timing,Gain,Frequency,History,Preview}>Native Controls Section
+// History, in panel reading order.
+slider42:p_freeze=0<0,1,1{Live,Frozen}>Freeze Both
+slider43:p_history=3<0.25,10,0.01:log!=3>Time Range (Both) (s)
+slider44:p_gain_display=1<0,1,1{Linear,Hybrid}>Gain Scale
+slider45:p_gain_range=5<0,5,1{+/-1,+/-2,+/-4,+/-8,+/-16,Auto (Configured Range)}>Gain Range
+slider46:p_envelope_display=0<0,2,1{Linear Waveform,Linear Peak,Logarithmic Peak (dB)}>Stereo Display
+slider47:p_signal_range=2<0,5,1{0.25,0.5,1,2,4,8}>Signal Range
+slider48:p_signal_ceiling=24<0,48,1>Signal Ceiling (dBFS)
+slider49:p_signal_floor=2<0,3,1{-24,-48,-72,-96}>Signal Floor (dBFS)
+// Preview, in panel reading order, then native-only settings.
+slider50:p_preview_shape=2<0,7,1{Legacy Step,Legacy Pulse,Pulse,Exponential Decay,Sine,Saw,Triangle,Reverse Saw}>Shape
+slider51:p_preview_width=100<1,400,0.1:log!=100>Event Length (%)
+slider52:p_preview_sync=1<0,2,1{Free,Tempo Sync,Once}>Repeat
+slider53:p_preview_interval=500<10,10000,1:log!=500>Repeat Every (ms)
+slider54:p_preview_div=16<0,19,1{1/64 T,1/64,1/64 D,1/32 T,1/32,1/32 D,1/16 T,1/16,1/16 D,1/8 T,1/8,1/8 D,1/4 T,1/4,1/4 D,1/2 T,1/2,1/2 D,4 quarters,8 quarters}>Repeat Every
+slider55:p_preview_beats=4<0.25,128,0.25:log!=8>Phrase Length (qn)
+slider56:p_preview_level=-12<-48,12,0.1>Preview Level (dBFS)
+slider57:p_preview_source=0<0,1,1{Direct Envelope,Audio Carrier}>Preview Source
+slider58:p_preview_hz=100<20,20000,1:log!=100>Preview Carrier (Hz)
+slider59:p_preview_focus=75<0,100,1>Preview Focus (%)
+// Panel controls and Phrase Tilt.
+slider60:p_preview_on=1<0,1,1{Off,On}>-Response Preview Panel
+slider61:p_wave_on=1<0,1,1{Collapsed,Expanded}>-Stereo History Panel
+slider62:p_preview_tilt=0<-24,24,0.1>Phrase Tilt (dB)
+slider63:p_gain_on=1<0,1,1{Collapsed,Expanded}>-Gain Modulation Panel
+
+import lib/memory.jsfx-inc
+import lib/metering.jsfx-inc
+import lib/filters.jsfx-inc
+import lib/analysis.jsfx-inc
+import lib/telemetry.jsfx-inc
+import lib/graph.jsfx-inc
+import lib/display-fields.jsfx-inc
+import dsp/SurgeTide.jsfx-inc
+import dsp/preview.jsfx-inc
+import lib/display-controls.jsfx-inc
+
+@init
+ext_noinit=1;
+ext_nodenorm=1;
+ext_tail_size=-1;
+original.st_reset();live.st_reset();
+dhp.ad_filter_init();dlp.ad_filter_init();php.ad_filter_init();plp.ad_filter_init();
+memory.ad_memory_init(0);
+audio_history=memory.ad_memory_alloc(8192*10);
+gui_history=memory.ad_memory_alloc(8192*10);
+gui_scratch=memory.ad_memory_alloc(10);
+display_migration=memory.ad_memory_alloc(62);
+display_buckets=memory.ad_memory_alloc(8192*8);
+preview.data=memory.ad_memory_alloc(2048*7);
+preview.scratch=memory.ad_memory_alloc(2048*7);
+reference.data=memory.ad_memory_alloc(2048*7);
+reference.active=preview.stimulus_revision=0;
+preview.initialized=preview.generation=preview.completed=preview.running=0;
+history.ad_history_init(audio_history,8192,3,2);
+input_peak.ad_extrema_reset();output_peak.ad_extrema_reset();
+gain_mix.ad_extrema_reset();
+output_z=ad_db_gain(p_output_db);wet_z=p_wet;sensitivity_z=ad_db_gain(p_sensitivity)*p_detector_on;
+gain_z=1;
+
+function st_restore_display_order()
+local(slot early_layout old_floor) (
+  // Older layouts used slot 49 for carrier Hz or 50 for a free repeat interval.
+  // The current Signal Floor and Shape enums cannot hold either range.
+  early_layout=slider(49)>=20&&slider(50)>=0&&slider(50)<=2&&slider(51)>=10;
+  early_layout||slider(50)>=10 ? (
+    slot=38;
+    loop(24,
+      display_migration[slot]=slider(slot);
+      slot+=1;
+    );
+    early_layout ? (
+      p_page=display_migration[38];
+      p_preview_hz=display_migration[49];
+      p_preview_sync=display_migration[50];
+      p_preview_interval=display_migration[51];
+      p_preview_div=display_migration[52];
+      p_preview_beats=display_migration[57];
+      p_preview_on=display_migration[45];
+      p_signal_floor=display_migration[41];
+      p_gain_display=display_migration[42];
+      p_gain_range=display_migration[43];
+      p_envelope_display=display_migration[39];
+      p_freeze=slider(34);
+      p_history=slider(33);
+      p_preview_source=display_migration[47];
+      p_preview_shape=display_migration[46];
+      p_signal_ceiling=display_migration[44];
+      p_signal_range=display_migration[40];
+      p_preview_width=display_migration[53];
+      p_preview_level=display_migration[48];
+      p_preview_focus=display_migration[56];
+    ) : (
+      old_floor=display_migration[45];
+      display_migration[45]=display_migration[46];
+      display_migration[46]=old_floor;
+      slot=38;
+      loop(20,
+        slider(slot+3)=display_migration[slot];
+        slot+=1;
+      );
+    );
+    p_wave_on=display_migration[60];p_gain_on=display_migration[61];
+    slot=33;
+    loop(8,slider(slot)=0;slot+=1;);
+    sliderchange(-1);
+  );
+);
+
+function st_visibility() local(ext det tim gn fq show_history show_preview) (
+  ext=p_mode==1;det=ext&&(p_page==0||p_page==1);
+  tim=ext&&(p_page==0||p_page==2);gn=ext&&(p_page==0||p_page==3);
+  fq=ext&&(p_page==0||p_page==4);show_history=p_page==5;show_preview=p_page==6;
+  slider_show(p_node,!ext&&p_page<5);slider_show(p_rate,!ext&&p_page<5);
+  slider_show(p_sensitivity,det&&p_detector_on);slider_show(p_detector_on,det);
+  slider_show(p_depth,gn&&(p_gain_mode==0||p_gain_mode==2||p_gain_mode==3));
+  slider_show(p_rise,tim&&!p_timing);slider_show(p_fall,tim&&!p_timing);
+  slider_show(p_inertia,tim);slider_show(p_damping,tim);slider_show(p_timing,tim);
+  slider_show(p_rise_div,tim&&p_timing);slider_show(p_fall_div,tim&&p_timing);
+  slider_show(p_curve,gn);slider_show(p_gain_mode,gn);slider_show(p_depth_db,gn&&p_gain_mode==1);
+  slider_show(p_gain_start,gn&&p_gain_mode==4);slider_show(p_gain_end,gn&&p_gain_mode==4);
+  slider_show(p_min_on,gn);slider_show(p_min_gain,gn&&p_min_on);
+  slider_show(p_max_on,gn);slider_show(p_max_gain,gn&&p_max_on);
+  slider_show(p_dhp_on,det||fq);slider_show(p_dhp,(det||fq)&&p_dhp_on);
+  slider_show(p_dlp_on,det||fq);slider_show(p_dlp,(det||fq)&&p_dlp_on);
+  slider_show(p_php_on,fq);slider_show(p_php,fq&&p_php_on);
+  slider_show(p_plp_on,fq);slider_show(p_plp,fq&&p_plp_on);
+  slider_show(p_history,show_history);slider_show(p_freeze,show_history);
+  slider_show(p_reserved_dsp_1,0);slider_show(p_reserved_dsp_2,0);
+  slider_show(p_reserved_dsp_3,0);slider_show(p_reserved_dsp_4,0);
+  slider_show(p_reserved_dsp_5,0);slider_show(p_reserved_dsp_6,0);
+  slider_show(p_reserved_dsp_7,0);slider_show(p_reserved_dsp_8,0);
+  slider_show(p_envelope_display,show_history);slider_show(p_signal_range,show_history&&p_envelope_display<2);
+  slider_show(p_signal_floor,show_history&&p_envelope_display==2);slider_show(p_signal_ceiling,show_history&&p_envelope_display==2);
+  slider_show(p_gain_display,show_history);slider_show(p_gain_range,show_history);
+  slider_show(p_preview_on,0);slider_show(p_preview_shape,show_preview);
+  slider_show(p_preview_source,show_preview);slider_show(p_preview_level,show_preview);
+  slider_show(p_preview_hz,show_preview&&p_preview_source);
+  slider_show(p_preview_sync,show_preview);slider_show(p_preview_interval,show_preview&&p_preview_sync==0);
+  slider_show(p_preview_div,show_preview&&p_preview_sync==1);
+  slider_show(p_preview_beats,show_preview);slider_show(p_preview_width,show_preview);
+  slider_show(p_preview_tilt,show_preview);
+  slider_show(p_wave_on,0);slider_show(p_gain_on,0);
+  slider_show(p_preview_focus,show_preview);
+);
+
+function st_prepare() (
+  last_fs=srate;last_tempo=tempo;
+  bpm=tempo>0?tempo:120;
+  atomic_set(preview_host_bpm,max(1,bpm));
+  rise_ms=max(1,p_timing?ad_nominal_ms(p_rise_div,bpm):p_rise);
+  fall_ms=max(1,p_timing?ad_nominal_ms(p_fall_div,bpm):p_fall);
+  original.st_original_prepare(p_node,p_rate,srate);
+  live.st_extended_prepare(rise_ms,fall_ms,p_inertia,p_damping,srate);
+  live.st_gain_prepare(p_gain_mode,p_depth,p_depth_db,p_gain_start,p_gain_end,p_curve,
+    p_min_on,p_min_gain,p_max_on,p_max_gain);
+  dhp.ad_filter_prepare(p_dhp_on,p_dhp,1,srate);dlp.ad_filter_prepare(p_dlp_on,p_dlp,0,srate);
+  php.ad_filter_prepare(p_php_on,p_php,1,srate);plp.ad_filter_prepare(p_plp_on,p_plp,0,srate);
+  output_target=ad_db_gain(p_output_db);
+  sensitivity_target=p_detector_on*ad_db_gain(p_sensitivity);
+  smooth=1-exp(-1/(0.002*srate));
+  history.interval=max(1,floor(srate/750));
+);
+function st_graph_layout() (
+  g.show_wave=p_wave_on;g.show_gain=p_gain_on;g.show_preview=p_preview_on;
+  g.top=gfx_h>=150?25:21;
+  g.header=gfx_h>=150?22:16;g.gap=gfx_h>=150?8:3;
+  g.live_tail=g.show_gain?(gfx_h>=230?33:gfx_h>=150?15:0):
+    g.show_wave&&gfx_h>=150?15:0;
+  g.preview_footer=g.show_preview?(gfx_h>=320?60:gfx_h>=230?43:14):6;
+  g.expanded=max(0,gfx_h-g.top-3*g.header-2*g.gap-g.live_tail-g.preview_footer)/
+    max(1,g.show_wave+g.show_gain+g.show_preview);
+  g.wave_height=g.header+g.show_wave*g.expanded;
+  g.gain_height=g.header+g.show_gain*g.expanded;
+  g.preview_height=g.header+g.show_preview*g.expanded;
+  g.wave_y=g.top;
+  g.gain_y=g.wave_y+g.wave_height+g.gap+(g.show_gain?0:g.live_tail);
+  g.preview_y=g.gain_y+g.gain_height+g.gap+(g.show_gain?g.live_tail:0);
+  g.live_status=g.gain_y+g.gain_height+16;
+  g.width=max(12,gfx_w-16);
+  g.sidebar=g.show_preview&&gfx_w>=620&&gfx_h-g.preview_y>=156;
+  g.settings_width=min(298,max(242,floor(gfx_w*0.36)));
+  g.preview_width=g.sidebar?g.width-g.settings_width-8:g.width;
+);
+
+function st_preview_reference_readout(time y right)
+local(bin current held) (
+  bin=min(preview.shown_bins-1,floor(time/preview.shown_duration*preview.shown_bins));
+  current=preview.data[7*bin+6];held=reference.data[7*bin+6];
+  sprintf(#surgetide_reference_readout,"%.1f ms | Gain %+.2fx | Ref %+.2fx",1000*time,current,held);
+  current!=0&&held!=0 ? (
+    sprintf(#surgetide_reference_delta," | %+.1f dB vs ref",ad_gain_db(abs(current)/abs(held)));
+    strcat(#surgetide_reference_readout,#surgetide_reference_delta);
+  );
+  ad_ui_text();gfx_x=10;gfx_y=y;
+  gfx_drawstr(#surgetide_reference_readout,0,right,y+15);
+);
+st_prepare();st_visibility();
+
+@slider
+st_restore_display_order();st_prepare();st_visibility();
+
+@block
+srate!=last_fs || tempo!=last_tempo ? st_prepare();
+
+@sample
+in_l=spl0;in_r=spl1;
+output_z+=(output_target-output_z)*smooth;
+abs(output_z-output_target)<0.000000000001?output_z=output_target;
+p_mode==0 ? (
+  original.st_original_process(in_l,in_r,p_wet);
+  gain_z=original.gain;wet_z=p_wet;
+  out_l=original.out_l*output_z;out_r=original.out_r*output_z;
+  effective=original.effective;
+) : (
+  wet_z+=(p_wet-wet_z)*smooth;
+  sensitivity_z+=(sensitivity_target-sensitivity_z)*smooth;
+  abs(wet_z-p_wet)<0.000000000001?wet_z=p_wet;
+  abs(sensitivity_z-sensitivity_target)<0.000000000001?sensitivity_z=sensitivity_target;
+  dhp.ad_filter_process(in_l,in_r);dlp.ad_filter_process(dhp.out_l,dhp.out_r);
+  detector_raw=max(abs(dlp.out_l),abs(dlp.out_r));detector=detector_raw*sensitivity_z;
+  live.st_extended_tick(detector);live.st_gain_map(live.c);
+  // Smooth calculated gain before signed bounds so bounds always hold.
+  gain_z+=(live.raw_gain-gain_z)*smooth;
+  abs(gain_z-live.raw_gain)<0.000000000001?gain_z=live.raw_gain;
+  bounded_gain=max(live.lower,min(live.upper,gain_z));
+  php.ad_filter_process(in_l,in_r);plp.ad_filter_process(php.out_l,php.out_r);
+  out_l=(in_l+wet_z*plp.out_l*(bounded_gain-1))*output_z;
+  out_r=(in_r+wet_z*plp.out_r*(bounded_gain-1))*output_z;
+  effective=1+wet_z*(bounded_gain-1);
+);
+spl0=out_l;spl1=out_r;
+// Always acquire, independent of GUI visibility, freeze or resize.
+input_peak.ad_extrema_stereo(in_l,in_r);output_peak.ad_extrema_stereo(out_l,out_r);
+gain_mix.ad_extrema_tick(effective);
+history.clock+=1/srate;history.count+=1;
+history.count>=history.interval ? (
+  frame=history.ad_history_begin();
+  input_peak.ad_extrema_write(frame);output_peak.ad_extrema_write(frame+2);
+  gain_mix.ad_extrema_write(frame+4);frame[6]=effective;
+  frame[7]=p_mode==1 && (p_php_on||p_plp_on||php.mix>=0.000000000001||plp.mix>=0.000000000001);
+  history.ad_history_commit();history.count=0;
+);
+
+@gfx 760 600
+// DSP controls stay native. Display preferences use the settings panel.
+gfx_clear=0x191715;ad_ui_body_font();
+st_graph_layout();
+g.header_clicked=0;
+g.headers_interactive=!settings.open && !(settings.drag_id && (mouse_cap&1));
+(mouse_cap&3)==1 && !(settings.previous_buttons&1) && g.headers_interactive ? (
+  g.header_clicked=settings.st_ui_graph_toggle(61,g.wave_y,g.width,g.header) ||
+    settings.st_ui_graph_toggle(63,g.gain_y,g.width,g.header) ||
+    settings.st_ui_graph_toggle(60,g.preview_y,g.preview_width,g.header);
+  g.header_clicked?st_graph_layout();
+);
+!p_freeze?history.ad_history_copy(gui_history,gui_scratch);
+g.seq=history.cached;g.latest=gui_history+(g.seq%8192)*10;
+g.gain=g.seq>0?g.latest[8]:1;
+g.band=g.seq>0?g.latest[9]:(p_mode==1&&(p_php_on||p_plp_on));
+
+// Configured range is independent of recent peaks and of output makeup gain.
+p_mode==0 ? (
+  g.start=1;g.end=1-8*p_node*p_node;
+  g.lower=-1000000000000000000000000000000;g.upper=1000000000000000000000000000000;
+) : (
+  g.depth=p_depth/100;
+  g.start=p_gain_mode==3?1-g.depth:p_gain_mode==4?p_gain_start:1;
+  g.end=p_gain_mode==0?1-g.depth:p_gain_mode==1?ad_db_gain(-p_depth_db):
+    p_gain_mode==2||p_gain_mode==3?1+g.depth:p_gain_end;
+  g.lower=p_min_on?p_min_gain:-1000000000000000000000000000000;
+  g.upper=p_max_on?p_max_gain:1000000000000000000000000000000;
+);
+g.range=p_gain_range==5?ad_configured_range(g.start,g.end,p_wet,g.lower,g.upper):pow(2,p_gain_range);
+g.amplitude=pow(2,p_signal_range-2);g.floor=-24*(p_signal_floor+1);
+
+g.show_preview ? (
+  preview.st_preview_snapshot(srate>0?srate:44100,max(1,atomic_get(preview_host_bpm))) ?
+    preview.st_preview_start();
+  reference.active&&reference.stimulus!=preview.stimulus_revision?reference.active=0;
+  g.deadline=time_precise()+0.004;g.chunks=0;
+  while (preview.running && g.chunks<64 && (g.chunks==0||time_precise()<g.deadline)) (
+    preview.st_preview_advance(512);g.chunks+=1;
+  );
+  !preview.running && preview.completed!=preview.generation ? preview.st_preview_publish();
+);
+
+wave.ad_history_panel(8,g.wave_y,g.width,g.wave_height,p_history);
+gainplot.ad_history_panel(8,g.gain_y,g.width,g.gain_height,p_history);
+wave.ad_graph_body(g.header);gainplot.ad_graph_body(g.header);
+g.show_wave||g.show_gain ? (
+  g.pixels=max(2,min(8192,floor(wave.w)));
+  reduction.ad_history_reduce(gui_history,8192,10,g.seq,p_history,g.pixels,display_buckets,3,8);
+);
+g.show_wave ? (
+  wave.ad_signal_axis(p_envelope_display,g.amplitude,g.floor,p_signal_ceiling);
+  wave.ad_time_grid(!g.show_gain&&g.live_tail>=15);
+  wave.ad_signal_trace(display_buckets,g.pixels,8,0,p_envelope_display,0,g.floor);
+  wave.ad_signal_trace(display_buckets,g.pixels,8,1,p_envelope_display,1,g.floor);
+);
+wave.ad_history_caption(p_envelope_display==0?"Stereo Waveform":
+  p_envelope_display==1?"Stereo Peak":"Stereo Peak (dBFS)",1,g.show_wave,g.header,g.headers_interactive);
+g.show_gain ? (
+  gainplot.ad_signed_axis(g.range,p_gain_display);gainplot.ad_time_grid(g.live_tail>=15);
+  gainplot.ad_signed_trace(display_buckets,g.pixels,8,2);
+);
+gainplot.ad_history_caption(g.band?"Band Gain Modulation":"Gain Modulation",2,g.show_gain,g.header,g.headers_interactive);
+
+gfx_h>=150 ? (
+  ad_ui_text();gfx_x=10;gfx_y=2;
+  sprintf(#surgetide_title,"RC SurgeTide | %s | %s",p_mode==0?"Original":"Extended",p_freeze?"Frozen":"Live");
+  g.title_right=g.sidebar?gfx_w-8:gfx_w-86;
+  ad_ui_fit_font(#surgetide_title,16,g.title_right-gfx_x,21);
+  gfx_drawstr(#surgetide_title,4,g.title_right,23);
+  ad_ui_body_font();
+);
+g.show_gain && g.live_tail>=33 ? (
+  ad_ui_text();gfx_x=10;gfx_y=max(0,g.live_status);
+  g.gain===0 ? gfx_printf("0.00x | -inf dB | Zero%s",g.band?" | selected band":"") : (
+    g.db=20*log(abs(g.gain))/log(10);
+    gfx_printf("%+.2fx | %+.2f dB | %s%s",g.gain,g.db,g.gain<0?"Inverted":"Normal",g.band?" | selected band":"");
+  );
+) : (
+  // Keep the value available when compact layout omits the readout.
+  g.db=g.gain===0?0:20*log(abs(g.gain))/log(10);
+);
+wave.clipped||gainplot.clipped ? (
+  gfx_x=gainplot.clipped?gainplot.x+4:wave.x+4;gfx_y=gainplot.clipped?gainplot.y+2:wave.y+2;
+  ad_ui_warning();gfx_drawstr(gfx_w>=420?"Over range":"!");
+);
+
+g.show_preview ? (
+  g.preview_seconds=preview.completed?preview.shown_duration:preview.duration;
+  g.preview_phrase=preview.completed?preview.shown_phrase:preview.phrase;
+  g.preview_shape=preview.completed?preview.shown_shape:preview.shape;
+  g.preview_source=preview.completed?preview.shown_source:preview.source;
+  g.preview_level=preview.completed?preview.shown_level:preview.level;
+  g.preview_tilt=preview.completed?preview.shown_tilt:preview.tilt;
+  g.focus=p_preview_focus*0.01;
+  previewplot.ad_history_panel(8,g.preview_y,g.preview_width,g.preview_height,g.preview_seconds);
+  previewplot.ad_graph_body(g.header);
+  // Put the excitation and processed response on separate amplitude scales.
+  previewenv.x=previewplot.x;previewenv.w=previewplot.w;previewenv.y=previewplot.y;
+  previewenv.h=max(5,floor(previewplot.h*0.28));
+  previewplot.y+=previewenv.h+3;previewplot.h=max(3,previewplot.h-previewenv.h-3);
+  g.preview_range=reference.active&&p_gain_range==5?max(g.range,reference.range):g.range;
+  previewplot.ad_signed_axis(g.preview_range,p_gain_display);
+  previewenv.ad_preview_grid(g.preview_seconds,g.preview_phrase,0);
+  previewplot.ad_preview_grid(g.preview_seconds,g.preview_phrase,gfx_h>=230);
+  g.shape_label=ad_preview_shape_name(g.preview_shape);
+  preview.running ? (
+    g.progress=100*preview.index/preview.total;
+    sprintf(#preview_title,"Response Preview | %s | %.0f%%",g.shape_label,g.progress);
+  ) : sprintf(#preview_title,"Response Preview | %s%s",g.shape_label,g.preview_source?" | Carrier":"");
+  previewplot.ad_history_caption(#preview_title,0,1,g.header,g.headers_interactive);
+  preview.completed ? (
+    g.plot_bins=max(2,min(preview.shown_bins,floor(previewplot.w)));
+    reference.active ? (
+      ad_preview_reduce(reference.data,preview.shown_bins,display_buckets,g.plot_bins);
+      previewplot.ad_signed_trace_alpha(display_buckets,g.plot_bins,7,1,0.55,1,1);
+    );
+    ad_preview_reduce(preview.data,preview.shown_bins,display_buckets,g.plot_bins);
+    previewenv.ad_preview_excitation(display_buckets,g.plot_bins,ad_db_gain(g.preview_level+0.5*abs(g.preview_tilt)),1-0.35*g.focus);
+    previewplot.ad_signed_trace_alpha(display_buckets,g.plot_bins,7,1,0.55+0.45*g.focus,1,0);
+  );
+  gfx_h>=230 ? (
+    previewplot.clipped ? (
+      ad_ui_warning();gfx_x=max(8,g.preview_width-74);gfx_y=previewplot.panel_y+4;gfx_drawstr("Over range");
+    );
+    preview.completed ? (
+      ad_ui_text();gfx_x=10;gfx_y=gfx_h-(gfx_h>=320?31:16);
+      g.reference_hover=reference.active&&!settings.open&&!settings.drag_id&&
+        mouse_x>=previewplot.x&&mouse_x<previewplot.x+previewplot.w&&
+        mouse_y>=previewenv.y&&mouse_y<previewplot.y+previewplot.h;
+      g.reference_hover ? (
+        st_preview_reference_readout((mouse_x-previewplot.x)/previewplot.w*g.preview_seconds,
+          gfx_y,g.preview_width+8);
+        gfx_set(0.81,0.85,0.85,0.65);gfx_line(mouse_x,previewenv.y,mouse_x,previewplot.y+previewplot.h);
+      ) : g.preview_width>=625 ? (
+        gfx_printf("Min %+.2fx  Max %+.2fx  |  Peak dev %.2fx (%+.2fx, %.1f ms after onset)  |  Inverted %.1f%%",
+          preview.shown_min,preview.shown_max,preview.shown_deviation,preview.shown_peak,
+          1000*preview.shown_time,preview.shown_inverted);
+      ) : (
+        sprintf(#preview_summary,"%+.2f to %+.2fx | Peak dev %.2fx / %.1f ms | Inv %.1f%%",
+          preview.shown_min,preview.shown_max,preview.shown_deviation,
+          1000*preview.shown_time,preview.shown_inverted);
+        gfx_drawstr(#preview_summary,0,g.preview_width+8,gfx_y+15);
+      );
+      gfx_h>=320 ? (
+        ad_ui_text();gfx_x=10;gfx_y=gfx_h-16;
+        preview.shown_reference===1?gfx_drawstr("Recovery to unity: "):
+          gfx_printf("Recovery to rest (%+.2fx): ",preview.shown_reference);
+        preview.shown_recovery<0?gfx_drawstr("Not reached"):
+          gfx_printf("%.1f ms",1000*preview.shown_recovery);
+        reference.active&&g.preview_width>=315 ? (
+          ad_ui_reference(0.8);ad_caption_key(g.preview_width-82,gfx_h-16,"Reference",0);
+        );
+      );
+    );
+  );
+);
+!g.show_preview ? (
+  previewplot.ad_history_panel(8,g.preview_y,g.preview_width,g.preview_height,1);
+  previewplot.ad_graph_body(g.header);
+  previewplot.ad_history_caption("Response Preview",0,0,g.header,g.headers_interactive);
+);
+settings.st_ui_draw(g.sidebar,g.preview_y,g.settings_width,g.header_clicked);

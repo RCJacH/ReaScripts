@@ -1,0 +1,168 @@
+// MIT; Copyright (c) 2026 RCJacH. SurgeTide response preview adapter.
+// Only @gfx calls these functions. Live processing has separate namespaces.
+@init
+function st_preview_track(old_value new_value) instance(changed) (
+  changed|=old_value!==new_value;
+  new_value;
+);
+
+function st_preview_snapshot(rate host_bpm)
+instance(changed initialized fs bpm mode node surge_rate wet shape source level hz tilt stimulus_revision
+  interval shape_length phrase duration rise fall inertia damping sensitivity
+  curve gain_mode depth depth_db gain_start gain_end min_on min_gain max_on max_gain
+  hp_on hp_hz lp_on lp_hz band)
+local(ext dsp_sync) (
+  changed=!initialized;initialized=1;
+  ext=p_mode==1;dsp_sync=ext&&p_timing;
+  fs=this.st_preview_track(fs,rate);
+  shape=this.st_preview_track(shape,max(2,p_preview_shape));
+  source=this.st_preview_track(source,p_preview_source);
+  level=this.st_preview_track(level,p_preview_level);
+  tilt=this.st_preview_track(tilt,p_preview_tilt);
+  hz=this.st_preview_track(hz,source?min(p_preview_hz,fs*0.45):0);
+  bpm=this.st_preview_track(bpm,host_bpm);
+  phrase=this.st_preview_track(phrase,max(3,p_preview_beats));
+  duration=phrase*60/bpm;
+  interval=this.st_preview_track(interval,ad_preview_repeat_interval(p_preview_sync,p_preview_interval,p_preview_div,bpm));
+  // Once has no repeat period. Use the time between the two quiet quarter notes.
+  shape_length=this.st_preview_track(shape_length,ad_preview_event_length(interval,phrase,bpm,p_preview_width));
+  changed?stimulus_revision+=1;
+  mode=this.st_preview_track(mode,p_mode);
+  node=this.st_preview_track(node,ext?0:p_node);
+  surge_rate=this.st_preview_track(surge_rate,ext?0:p_rate);
+  wet=this.st_preview_track(wet,p_wet);
+  rise=this.st_preview_track(rise,ext?(dsp_sync?ad_nominal_ms(p_rise_div,bpm):p_rise):0);
+  fall=this.st_preview_track(fall,ext?(dsp_sync?ad_nominal_ms(p_fall_div,bpm):p_fall):0);
+  inertia=this.st_preview_track(inertia,ext?p_inertia:0);
+  damping=this.st_preview_track(damping,ext?p_damping:0);
+  sensitivity=this.st_preview_track(sensitivity,ext&&p_detector_on?ad_db_gain(p_sensitivity):0);
+  curve=this.st_preview_track(curve,ext?p_curve:1);
+  gain_mode=this.st_preview_track(gain_mode,ext?p_gain_mode:0);
+  depth=this.st_preview_track(depth,ext&&gain_mode!=1&&gain_mode!=4?p_depth:0);
+  depth_db=this.st_preview_track(depth_db,ext&&gain_mode==1?p_depth_db:0);
+  gain_start=this.st_preview_track(gain_start,ext&&gain_mode==4?p_gain_start:1);
+  gain_end=this.st_preview_track(gain_end,ext&&gain_mode==4?p_gain_end:1);
+  min_on=this.st_preview_track(min_on,ext&&p_min_on);
+  max_on=this.st_preview_track(max_on,ext&&p_max_on);
+  min_gain=this.st_preview_track(min_gain,min_on?p_min_gain:0);
+  max_gain=this.st_preview_track(max_gain,max_on?p_max_gain:0);
+  hp_on=this.st_preview_track(hp_on,ext&&source&&p_dhp_on);
+  lp_on=this.st_preview_track(lp_on,ext&&source&&p_dlp_on);
+  hp_hz=this.st_preview_track(hp_hz,hp_on?p_dhp:80);
+  lp_hz=this.st_preview_track(lp_hz,lp_on?p_dlp:12000);
+  band=ext&&(p_php_on||p_plp_on);
+  changed;
+);
+
+function st_preview_start()
+instance(fs mode node surge_rate wet level bpm duration interval shape_length rise fall tilt_span
+  inertia damping curve gain_mode depth depth_db gain_start gain_end min_on min_gain
+  max_on max_gain hp_on hp_hz lp_on lp_hz total bins index onset gate_end event_end amplitude
+  inv_fs gain_z smooth reference scratch running generation)
+local(beat_samples) (
+  inv_fs=1/fs;amplitude=ad_db_gain(level);
+  total=max(1,floor(duration*fs+0.5));bins=min(total,2048);
+  beat_samples=60*fs/bpm;
+  onset=ceil(beat_samples);
+  gate_end=ceil((duration-60/bpm)*fs);
+  event_end=ad_preview_event_end(onset,gate_end,interval,shape_length,fs);
+  tilt_span=max(1,ad_preview_last_event_end(onset,event_end,interval,shape_length,fs)-onset-1);
+  index=0;
+  gain_z=1;smooth=1-exp(-1/(0.002*fs));
+  this.chase.st_reset();
+  mode==0 ? (
+    this.chase.st_original_prepare(node,surge_rate,fs);
+    reference=1;
+  ) : (
+    this.chase.st_extended_prepare(rise,fall,inertia,damping,fs);
+    this.chase.st_gain_prepare(gain_mode,depth,depth_db,gain_start,gain_end,curve,
+      min_on,min_gain,max_on,max_gain);
+    this.chase.st_gain_map(0);
+    reference=1+wet*(this.chase.gain-1);
+    this.hp.ad_filter_init();this.lp.ad_filter_init();
+    this.hp.ad_filter_prepare(hp_on,hp_hz,1,fs);
+    this.lp.ad_filter_prepare(lp_on,lp_hz,0,fs);
+  );
+  memset(scratch,0,bins*7);
+  this.stats.ad_preview_measure_reset();
+  running=1;generation+=1;
+);
+
+function st_preview_tick(excitation t)
+instance(source hz mode wet sensitivity gain_z smooth effective)
+local(signal magnitude detector) (
+  signal=source?ad_preview_carrier(excitation,t,hz):excitation;
+  mode==0 ? (
+    // Reuse the same multiply order and sample update as the Original audio path.
+    this.chase.st_original_process(signal,signal,wet);
+    effective=this.chase.effective;
+  ) : (
+    magnitude=excitation;
+    source ? (
+      this.hp.ad_filter_process(signal,signal);
+      this.lp.ad_filter_process(this.hp.out_l,this.hp.out_r);
+      magnitude=max(abs(this.lp.out_l),abs(this.lp.out_r));
+    );
+    detector=magnitude*sensitivity;
+    this.chase.st_extended_tick(detector);
+    this.chase.st_gain_map(this.chase.c);
+    // Match Extended's live smoothing before the hard wet gain bounds.
+    gain_z+=(this.chase.raw_gain-gain_z)*smooth;
+    abs(gain_z-this.chase.raw_gain)<0.000000000001?gain_z=this.chase.raw_gain;
+    effective=1+wet*(max(this.chase.lower,min(this.chase.upper,gain_z))-1);
+  );
+  effective;
+);
+
+function st_preview_excitation(sample_index)
+instance(onset event_end inv_fs amplitude shape interval shape_length tilt tilt_span)
+local(elapsed excitation) (
+  excitation=0;
+  sample_index>=onset&&sample_index<event_end ? (
+    elapsed=sample_index-onset;
+    excitation=ad_preview_envelope(shape,elapsed*inv_fs,interval,shape_length,amplitude);
+    tilt&&excitation>0?excitation*=ad_db_gain(tilt*(min(1,elapsed/tilt_span)-0.5));
+  );
+  excitation;
+);
+
+function st_preview_advance(limit)
+instance(index inv_fs total bins scratch running effective reference onset event_end)
+local(excitation) (
+  loop(min(limit,total-index),
+    excitation=this.st_preview_excitation(index);
+    this.st_preview_tick(excitation,(index-onset)*inv_fs);
+    ad_preview_record(scratch,index,total,bins,excitation,effective);
+    this.stats.ad_preview_measure(effective,index,onset,event_end,reference);
+    index+=1;
+  );
+  running=index<total;
+);
+
+function st_preview_publish()
+instance(total bins scratch fs shape source bpm phrase level tilt reference onset event_end generation
+  completed data shown_bins shown_duration shown_shape shown_source shown_bpm shown_phrase
+  shown_level shown_min shown_max shown_deviation shown_peak shown_time shown_inverted
+  shown_recovery shown_reference shown_tilt stimulus_revision shown_stimulus_revision)
+local(old_data recovery) (
+  old_data=data;data=scratch;scratch=old_data;
+  shown_bins=bins;shown_duration=total/fs;
+  shown_shape=shape;shown_source=source;shown_bpm=bpm;shown_phrase=phrase;shown_level=level;
+  shown_tilt=tilt;shown_stimulus_revision=stimulus_revision;
+  shown_min=this.stats.minimum;shown_max=this.stats.maximum;
+  shown_deviation=this.stats.deviation;shown_peak=this.stats.peak_gain;
+  shown_time=(this.stats.peak_index-onset)/fs;shown_inverted=100*this.stats.inverted/total;
+  recovery=this.stats.ad_preview_recovery(total,event_end);
+  shown_recovery=recovery<0?-1:recovery/fs;shown_reference=reference;
+  completed=generation;
+);
+
+function st_preview_reference_toggle()
+instance(active stimulus data range) (
+  active ? active=0 : preview.completed&&preview.shown_stimulus_revision==preview.stimulus_revision ? (
+    memcpy(data,preview.data,preview.shown_bins*7);
+    stimulus=preview.shown_stimulus_revision;
+    range=ad_configured_range(preview.shown_min,preview.shown_max,1,preview.shown_min,preview.shown_max);
+    active=1;
+  );
+);

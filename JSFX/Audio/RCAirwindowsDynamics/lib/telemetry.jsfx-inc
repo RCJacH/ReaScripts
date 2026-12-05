@@ -1,0 +1,34 @@
+// MIT; Copyright (c) 2026 RCJacH. Single audio producer / GUI consumer.
+// A slot's atomic sequence is negative while writing, positive after commit.
+// Consumer copies to scratch, checks the sequence again, then updates its cache.
+// No locks, retries, allocation or consumer-dependent branches in audio code.
+@init
+function ad_history_init(address capacity channels extras)
+instance(base cap stride seq published clock count interval cached cursor) (
+  base=address;cap=capacity;stride=2+channels*2+extras;
+  seq=published=clock=count=cached=cursor=0;interval=64;
+);
+function ad_history_begin() instance(base cap stride seq clock write_ptr) (
+  seq+=1;write_ptr=base+(seq%cap)*stride;
+  atomic_set(write_ptr[0],-seq);write_ptr[1]=clock;
+  write_ptr+2;
+);
+function ad_history_commit() instance(write_ptr seq published) (
+  atomic_set(write_ptr[0],seq);atomic_set(published,seq);
+);
+// Returns number of cached rows. Cache and cursor belong exclusively to @gfx.
+function ad_history_copy(destination scratch)
+instance(base cap stride published cached cursor) local(last first n src before) (
+  last=atomic_get(published);first=max(cursor+1,last-cap+2);
+  n=first;
+  loop(max(0,last-first+1),
+    src=base+(n%cap)*stride;before=atomic_get(src[0]);
+    before==n ? (
+      memcpy(scratch,src,stride);
+      atomic_get(src[0])==before ? (
+        memcpy(destination+(n%cap)*stride,scratch,stride);cached=n;
+      );
+    );n+=1;
+  );
+  cursor=last;
+);

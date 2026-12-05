@@ -1,0 +1,254 @@
+// MIT; copyright 2026 RCJacH. Detector chase and fold over the test signal.
+@init
+function pw_fold_chase(amount fold starvation) (
+  amount>fold&&starvation>1?fold/amount:-1;
+);
+
+function pw_chase_color(alpha) (gfx_set(0.66,0.78,0.87,alpha););
+
+function pw_fold_axis(fold_at) instance(x y w h ylo yhi) local(i tick yy) (
+  ylo=0;yhi=1;
+  i=0;
+  loop(3,
+    tick=i*0.5;yy=this.ad_plot_y(tick);
+    ad_ui_grid();gfx_line(x,yy,x+w,yy);
+    h>=34 ? (
+      ad_ui_muted();gfx_x=x-34;gfx_y=max(y,min(y+h-12,yy-6));
+      gfx_printf("%.0f%%",100*tick);
+    );
+    i+=1;
+  );
+  fold_at>=0 ? (
+    yy=this.ad_plot_y(fold_at);
+    gfx_set(0.86,0.47,0.40,0.75);gfx_line(x,yy,x+w,yy);
+  );
+);
+
+function pw_fold_trace(source count fold_at)
+instance(x w)
+local(i chase xx peak_y last_x last_y) (
+  i=0;
+  loop(count,
+    chase=source[i];
+    xx=x+w*(i+0.5)/count;
+    peak_y=this.ad_plot_y(chase);
+    fold_at>=0&&chase>fold_at ? (
+      gfx_set(0.86,0.47,0.40,0.4);gfx_rect(xx-w/(2*count),peak_y,w/count,this.ad_plot_y(fold_at)-peak_y);
+    );
+    pw_chase_color(1);i>0?gfx_line(last_x,last_y,xx,peak_y);
+    last_x=xx;last_y=peak_y;i+=1;
+  );
+);
+
+function pw_preview_navigate(total minimum x y w h overview_y overview_h interactive)
+instance(start span previous_total dragging overview_drag moved anchor_x anchor_start was_down
+  click_pending click_time click_x click_y)
+local(in_x inside in_overview down fraction new_span overview_time movement now) (
+  total!=previous_total ? (
+    start=0;span=total;previous_total=total;dragging=click_pending=0;
+  );
+  in_x=interactive&&mouse_x>=x&&mouse_x<x+w;
+  inside=in_x&&mouse_y>=y&&mouse_y<y+h;
+  in_overview=in_x&&mouse_y>=overview_y&&mouse_y<overview_y+overview_h;
+  down=(mouse_cap&3)==1;
+  now=time_precise();
+  !interactive?dragging=click_pending=0;
+  inside&&mouse_wheel!=0&&!down ? (
+    fraction=(mouse_x-x)/w;
+    new_span=max(minimum,min(total,span/pow(1.5,max(-12,min(12,mouse_wheel/120)))));
+    start=max(0,min(total-new_span,start+fraction*(span-new_span)));
+    span=new_span;mouse_wheel=0;click_pending=0;
+  );
+  in_overview&&down&&!was_down ? (
+    overview_time=total*(mouse_x-x)/w;
+    overview_time<start||overview_time>start+span ?
+      start=max(0,min(total-span,overview_time-span*0.5));
+    dragging=overview_drag=moved=1;anchor_x=mouse_x;anchor_start=start;
+    click_pending=0;
+  ) : inside&&down&&!was_down ? (
+    click_pending&&now-click_time<=0.35&&abs(mouse_x-click_x)<=5&&abs(mouse_y-click_y)<=5 ? (
+      start=0;span=total;dragging=click_pending=0;
+    ) : (
+      dragging=1;overview_drag=moved=0;anchor_x=mouse_x;anchor_start=start;
+      click_pending=0;click_x=mouse_x;click_y=mouse_y;
+    );
+  );
+  dragging ? (
+    down ? (
+      movement=mouse_x-anchor_x;
+      abs(movement)>3||abs(mouse_y-click_y)>5?moved=1;
+      moved?start=max(0,min(total-span,anchor_start+movement*(overview_drag?total:-span)/w));
+    ) : (
+      click_pending=!moved&&inside;
+      click_time=now;dragging=0;
+    );
+  );
+  was_down=down;
+);
+
+function pw_preview_zoom_grid(start span release labels)
+instance(x y w h xlo xhi)
+local(raw unit step tick xx right) (
+  xlo=start;xhi=start+span;
+  raw=span/max(2,min(8,floor(w/75)));
+  unit=pow(10,floor(log(raw)/log(10)));
+  step=unit*(raw<=unit?1:raw<=2*unit?2:raw<=5*unit?5:10);
+  tick=ceil(start/step)*step;right=x+w;
+  loop(max(0,floor((xhi-tick)/step)+1),
+    xx=this.ad_plot_x(tick);
+    ad_ui_grid();gfx_line(xx,y,xx,y+h);
+    labels&&xx<right-57 ? (
+      ad_ui_muted();gfx_x=xx+2;gfx_y=y+h+4;
+      span<2?gfx_printf("%.0f ms",1000*tick):gfx_printf("%.2f s",tick);
+    );
+    tick+=step;
+  );
+  release>=start&&release<=xhi ? (
+    gfx_set(0.54,0.61,0.60,0.75);
+    xx=this.ad_plot_x(release);gfx_line(xx,y,xx,y+h);
+  );
+);
+
+function pw_preview_reduce_chase(source bins destination count)
+local(i bucket) (
+  memset(destination,0,count);i=0;
+  loop(bins,
+    bucket=floor(i*count/bins);
+    destination[bucket]=max(destination[bucket],source[i]);i+=1;
+  );
+);
+
+function pw_preview_difference(buckets count)
+instance(x w)
+local(i row step xx pixel left input_y output_y previous_input previous_output
+  delta_input delta_output fraction input_pixel output_pixel valid) (
+  ad_ui_gain(0.17);
+  step=w/count;
+  i=0;valid=0;
+  loop(count,
+    row=buckets+i*10;
+    xx=x+step*(i+0.5);
+    row[0]>0 ? (
+      input_y=this.ad_preview_trace_y(row[5]);
+      output_y=this.ad_preview_trace_y(row[6]);
+      valid ? (
+        pixel=ceil(left);
+        delta_input=input_y-previous_input;delta_output=output_y-previous_output;
+        loop(ceil(xx)-pixel,
+          fraction=(pixel-left)/step;
+          input_pixel=previous_input+fraction*delta_input;
+          output_pixel=previous_output+fraction*delta_output;
+          abs(input_pixel-output_pixel)>=1?gfx_line(pixel,input_pixel,pixel,output_pixel,0);
+          pixel+=1;
+        );
+      );
+      left=xx;previous_input=input_y;previous_output=output_y;valid=1;
+    ) : valid=0;
+    i+=1;
+  );
+);
+
+function pw_preview_gain_reduce(gain bins peak_buckets gain_buckets count)
+local(i row) (
+  ad_gain_preview_reduce(gain,bins,gain_buckets,count);
+  i=0;
+  loop(count,
+    row=peak_buckets+i*10;
+    row[1]==0&&row[2]==0?gain_buckets[i*3]=-1;
+    i+=1;
+  );
+);
+
+function pw_preview_reduce(source bins destination count)
+local(i row bucket) (
+  memset(destination,0,count*10);i=0;
+  loop(bins,
+    row=source+i*10;
+    bucket=destination+floor(i*count/bins)*10;
+    bucket[0] ? (
+      bucket[7]=min(bucket[7],row[7]);bucket[8]=max(bucket[8],row[8]);
+    ) : (
+      bucket[7]=row[7];bucket[8]=row[8];
+    );
+    bucket[9]=row[9];
+    ad_preview_merge_pair(row,bucket);
+    i+=1;
+  );
+);
+
+function pw_preview_reference_toggle()
+instance(active stimulus wave gain peak floor_level gain_window cached_count)
+local(i input_row wave_row gain_row) (
+  active ? active=0 : preview.completed&&preview.shown_stimulus_revision==preview.stimulus_revision ? (
+    stimulus=preview.shown_stimulus_revision;
+    peak=preview.shown_output_peak;floor_level=preview.shown_output_floor;
+    gain_window=preview.shown_gain_window;
+    i=0;
+    loop(preview.shown_bins,
+      input_row=preview.data+10*i;wave_row=wave+3*i;gain_row=preview.gain_data+3*i;
+      wave_row[0]=input_row[3];wave_row[1]=input_row[4];wave_row[2]=input_row[6];
+      gain[i]=gain_row[0]>0&&(input_row[1]!=0||input_row[2]!=0)?gain_row[2]:-1;
+      i+=1;
+    );
+    cached_count=0;active=1;
+  );
+);
+
+function pw_preview_reference_crop(first bins count buckets)
+instance(wave cached_first cached_bins cached_count)
+local(i row bucket) (
+  cached_first!=first||cached_bins!=bins||cached_count!=count ? (
+    memset(buckets,0,count*4);i=0;
+    loop(bins,
+      row=wave+3*(first+i);
+      bucket=buckets+4*floor(i*count/bins);
+      bucket[0] ? (
+        bucket[1]=min(bucket[1],row[0]);bucket[2]=max(bucket[2],row[1]);
+      ) : (
+        bucket[0]=1;bucket[1]=row[0];bucket[2]=row[1];
+      );
+      bucket[3]=row[2];
+      i+=1;
+    );
+    cached_first=first;cached_bins=bins;cached_count=count;
+  );
+);
+
+function pw_formula_segment(text right) local(left baseline width height) (
+  left=gfx_x;baseline=gfx_y;
+  gfx_measurestr(text,width,height);
+  left<right?gfx_drawstr(text,0,right,baseline+gfx_texth+1);
+  gfx_x=left+width;gfx_y=baseline;
+);
+
+function pw_draw_preview_formula(right baseline amount wet band) local(mix_input) (
+  mix_input=band||wet!=1;
+  right-=2;
+  right<400?gfx_setfont(2,"Arial",11);
+  gfx_x=10;gfx_y=baseline;
+  ad_ui_output(1);pw_formula_segment("Y",right);
+  ad_ui_text();pw_formula_segment(" = ",right);
+  mix_input ? (
+    ad_input_color(1);pw_formula_segment("X",right);
+    ad_ui_text();sprintf(#mix_factor," + %.3g * [",wet);pw_formula_segment(#mix_factor,right);
+  );
+  ad_ui_text();pw_formula_segment("(1 - ",right);
+  amount!=1 ? (
+    sprintf(#amount_factor,"%.3g * ",amount);pw_formula_segment(#amount_factor,right);
+  );
+  pw_chase_color(1);pw_formula_segment("C",right);
+  ad_ui_text();pw_formula_segment(") * clip(",right);
+  band?pw_formula_segment("B",right):(ad_input_color(1);pw_formula_segment("X",right););
+  ad_ui_text();pw_formula_segment(") + W * ",right);
+  ad_ui_shaped(1);pw_formula_segment("S",right);
+  mix_input ? (
+    ad_ui_text();pw_formula_segment(" - ",right);
+    band?pw_formula_segment("B",right):(ad_input_color(1);pw_formula_segment("X",right););
+    ad_ui_text();pw_formula_segment("]",right);
+  );
+  ad_ui_muted();
+  band&&right-gfx_x>=210?pw_formula_segment("    B filtered input",right);
+  right-gfx_x>=110?pw_formula_segment("    W shaped weight",right);
+  ad_ui_body_font();
+  gfx_x;
+);

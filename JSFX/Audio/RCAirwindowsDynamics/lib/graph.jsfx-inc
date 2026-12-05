@@ -1,0 +1,387 @@
+// MIT; Copyright (c) 2026 RCJacH. Visualization primitives only.
+// All data sources and axes are supplied by the effect. No algorithm globals.
+@init
+function ad_ui_text() (gfx_set(0.87,0.88,0.88,1););
+function ad_ui_muted() (gfx_set(0.66,0.69,0.70,1););
+function ad_ui_body_font() (gfx_setfont(1,"Arial",12););
+function ad_ui_fit_font(text size width height) local(text_width text_height) (
+  gfx_setfont(size==16?3:2,"Arial",size);
+  gfx_measurestr(text,text_width,text_height);
+  text_width>width || text_height>height ? ad_ui_body_font();
+);
+function ad_ui_surface() (gfx_set(0.101,0.109,0.117,1););
+function ad_ui_grid() (gfx_set(0.22,0.24,0.25,0.65););
+function ad_ui_gain(alpha) (gfx_set(0.94,0.73,0.43,alpha););
+function ad_ui_output(alpha) (gfx_set(0.39,0.77,0.67,alpha););
+function ad_input_color(alpha) (gfx_set(0.34,0.39,0.43,alpha););
+function ad_ui_shaped(alpha) (gfx_set(0.77,0.62,0.91,alpha););
+function ad_ui_reference(alpha) (gfx_set(0.75,0.78,0.81,alpha););
+function ad_ui_inversion() (gfx_set(0.44,0.17,0.19,0.55););
+function ad_ui_warning() (gfx_set(1,0.51,0.38,1););
+function ad_color(index) (
+  index==0?gfx_set(0.30,0.72,1,0.85):
+  index==1?gfx_set(1,0.68,0.28,0.9):
+  index==2?gfx_set(0.40,0.94,0.65,0.9):
+  index==3?gfx_set(0.88,0.48,0.95,0.9):gfx_set(0.6,0.65,0.72,0.7);
+);
+function ad_plot_init(px py pw ph xmin xmax ymin ymax logarithmic)
+instance(x y w h xlo xhi ylo yhi logx) (
+  x=px+48;y=py+32;w=max(12,pw-62);h=max(12,ph-56);
+  xlo=xmin;xhi=xmax;ylo=ymin;yhi=max(ymin+0.000000001,ymax);logx=logarithmic;
+  ad_ui_surface();gfx_rect(px,py,pw,ph);
+);
+function ad_plot_x(v) instance(x w xlo xhi logx) (
+  x+w*(logx?log(max(v,xlo)/xlo)/log(xhi/xlo):(v-xlo)/(xhi-xlo));
+);
+function ad_plot_y(v) instance(y h ylo yhi) (y+h*(1-(v-ylo)/(yhi-ylo)););
+function ad_plot_reference(value)
+instance(x y w h ylo yhi) local(yy) (
+  value>=ylo && value<=yhi ? (
+    yy=this.ad_plot_y(value);gfx_set(0.24,0.28,0.34,0.7);gfx_line(x,yy,x+w,yy);
+  );
+);
+function ad_plot_grid() instance(x y w h xlo xhi ylo yhi logx)
+local(i value xx yy) (
+  ylo<0 ? (
+    gfx_set(0.28,0.09,0.15,0.35);
+    yy=this.ad_plot_y(min(0,yhi));gfx_rect(x,yy,w,y+h-yy);
+  );
+  i=0;
+  loop(5,
+    value=ylo+(yhi-ylo)*i/4;yy=this.ad_plot_y(value);
+    gfx_set(0.18,0.22,0.28,0.7);gfx_line(x,yy,x+w,yy);
+    gfx_set(0.68,0.72,0.79,1);gfx_x=x-45;gfx_y=yy-6;
+    gfx_printf("%.3g",value);
+    value=logx?xlo*pow(xhi/xlo,i/4):xlo+(xhi-xlo)*i/4;
+    xx=this.ad_plot_x(value);gfx_set(0.18,0.22,0.28,0.7);gfx_line(xx,y,xx,y+h);
+    gfx_set(0.68,0.72,0.79,1);gfx_x=xx-8;gfx_y=y+h+5;gfx_printf("%.3g",value);
+    i+=1;
+  );
+  this.ad_plot_reference(0);this.ad_plot_reference(1);this.ad_plot_reference(-1);
+);
+function ad_plot_title(text) instance(x y w) (
+  gfx_set(0.88,0.91,0.96,1);gfx_x=x-38;gfx_y=y-29;
+  gfx_drawstr(text,0,x+w,y-15);
+);
+function ad_plot_legend(text) instance(x y w) (
+  gfx_set(0.63,0.70,0.80,1);gfx_x=x-38;gfx_y=y-15;
+  gfx_drawstr(text,0,x+w,y-1);
+);
+function ad_plot_line_begin() instance(has_last) (has_last=0;);
+function ad_plot_point(vx vy) instance(last_x last_y has_last ylo yhi)
+local(xx yy) (
+  xx=this.ad_plot_x(vx);yy=this.ad_plot_y(max(ylo,min(yhi,vy)));
+  has_last?gfx_line(last_x,last_y,xx,yy);
+  last_x=xx;last_y=yy;has_last=1;
+);
+// Channel numbers index min/max pairs, not algorithm variables. Scales include
+// all frame extrema; temporal compression draws each interval's vertical range.
+function ad_history_limits(cache cap stride endseq seconds ch1 ch2 ch3 minlo minhi)
+instance(ylo yhi) local(n row latest t ch j lo hi) (
+  latest=(cache+(endseq%cap)*stride)[1];lo=minlo;hi=minhi;n=max(1,endseq-cap+2);
+  loop(max(0,endseq-n+1),
+    row=cache+(n%cap)*stride;t=row[1]-latest;
+    row[0]==n && t>=-seconds ? (
+      j=0;loop(3,
+        ch=j==0?ch1:j==1?ch2:ch3;
+        ch>=0?(lo=min(lo,row[2+ch*2]);hi=max(hi,row[3+ch*2]););j+=1;
+      );
+    );n+=1;
+  );
+  ylo=lo-0.05*max(0.1,hi-lo);yhi=hi+0.05*max(0.1,hi-lo);
+);
+function ad_history_trace(cache cap stride endseq seconds channel color)
+instance(ylo yhi) local(n row latest t xx lo hi mid prevx prevy valid) (
+  ad_color(color);latest=(cache+(endseq%cap)*stride)[1];n=max(1,endseq-cap+2);valid=0;
+  loop(max(0,endseq-n+1),
+    row=cache+(n%cap)*stride;t=row[1]-latest;
+    row[0]==n && t>=-seconds ? (
+      xx=this.ad_plot_x(t);lo=this.ad_plot_y(max(ylo,row[2+channel*2]));
+      hi=this.ad_plot_y(min(yhi,row[3+channel*2]));mid=(lo+hi)*0.5;
+      gfx_line(xx,lo,xx,hi);valid?gfx_line(prevx,prevy,xx,mid);
+      prevx=xx;prevy=mid;valid=1;
+    ) : valid=0;n+=1;
+  );
+);
+
+// Stable display transforms. These functions never touch acquired samples.
+function ad_signal_peak(lo hi) (max(abs(lo),abs(hi)););
+function ad_signal_level(lo hi mode floor_db) local(peak) (
+  peak=ad_signal_peak(lo,hi);
+  mode==2?max(floor_db,20*log(max(0.000000000001,peak))/log(10)):peak;
+);
+function ad_signed_transform(value hybrid) local(magnitude) (
+  magnitude=abs(value);
+  hybrid && magnitude>1 ? (value<0?-1:1)*(1+log(magnitude)/(3*log(2))) : value;
+);
+function ad_configured_range(start_gain end_gain wet lower upper)
+local(lo hi magnitude) (
+  upper=max(lower,upper);
+  lo=1+wet*(max(lower,min(upper,start_gain))-1);
+  hi=1+wet*(max(lower,min(upper,end_gain))-1);
+  magnitude=max(1,max(abs(lo),abs(hi)));
+  pow(2,ceil(log(magnitude)/log(2)));
+);
+
+// Generic min/max frame reduction into display pixels. Every interval contributes
+// its extrema; the final scalar is the exact last value, never an average.
+function ad_history_reduce(cache cap stride endseq seconds pixels destination channels last_offset)
+instance(bucket_stride bucket_count frame_count)
+local(n row endpoint time index bucket channel fresh) (
+  bucket_stride=2*channels+2;bucket_count=pixels;frame_count=0;
+  memset(destination,0,pixels*bucket_stride);
+  endpoint=(cache+(endseq%cap)*stride)[1];n=max(1,endseq-cap+2);
+  loop(max(0,endseq-n+1),
+    row=cache+(n%cap)*stride;time=row[1]-endpoint;
+    row[0]==n && time>=-seconds && time<=0 ? (
+      index=max(0,min(pixels-1,floor((time+seconds)/seconds*(pixels-1))));
+      bucket=destination+index*bucket_stride;fresh=bucket[0]==0;
+      channel=0;
+      loop(channels,
+        bucket[1+channel*2]=fresh?row[2+channel*2]:min(bucket[1+channel*2],row[2+channel*2]);
+        bucket[2+channel*2]=fresh?row[3+channel*2]:max(bucket[2+channel*2],row[3+channel*2]);
+        channel+=1;
+      );
+      bucket[0]=n;bucket[bucket_stride-1]=row[last_offset];frame_count+=1;
+    );n+=1;
+  );
+);
+
+// Compact histories share this geometry, including the y-axis gutter.
+function ad_history_panel(px py pw ph seconds)
+instance(x y w h xlo xhi ylo yhi logx panel_x panel_y panel_w panel_h clipped)
+local(gutter caption) (
+  panel_x=px;panel_y=py;panel_w=pw;panel_h=ph;
+  gutter=pw>=300?48:34;caption=ph>=65?22:4;
+  x=px+gutter;y=py+caption;w=max(4,pw-gutter-8);h=max(4,ph-caption-5);
+  xlo=-seconds;xhi=0;logx=0;clipped=0;
+  ad_ui_surface();gfx_rect(px,py,pw,ph);
+);
+function ad_caption_key(x y label fill) (
+  fill?gfx_rect(x,y+4,11,7):gfx_line(x,y+8,x+11,y+8);
+  ad_ui_muted();gfx_x=x+16;gfx_y=y;gfx_drawstr(label);
+);
+function ad_graph_body(header) instance(y h panel_y panel_h) (
+  y=panel_y+header;h=max(2,panel_h-header-5);
+);
+function ad_history_caption(text legend expanded header interactive)
+instance(panel_x panel_y panel_w)
+local(right baseline title_end inversion_width hover arrow_x arrow_y) (
+    hover=interactive>0&&mouse_x>=panel_x&&mouse_x<panel_x+panel_w&&
+      mouse_y>=panel_y&&mouse_y<panel_y+header;
+    hover?gfx_set(0.19,0.24,0.25,1):gfx_set(0.135,0.146,0.153,1);
+    gfx_rect(panel_x,panel_y,panel_w,header);
+    right=panel_x+panel_w-8;baseline=panel_y+floor((header-gfx_texth)*0.5);title_end=right;
+    arrow_x=panel_x+11;
+    arrow_y=panel_y+floor(header*0.5);
+    ad_ui_muted();
+    interactive>=0 && expanded ? (
+      gfx_line(arrow_x-3,arrow_y-2,arrow_x,arrow_y+2);
+      gfx_line(arrow_x,arrow_y+2,arrow_x+3,arrow_y-2);
+    ):interactive>=0 ? (
+      gfx_line(arrow_x-1,arrow_y-3,arrow_x+2,arrow_y);
+      gfx_line(arrow_x+2,arrow_y,arrow_x-1,arrow_y+3);
+    );
+    expanded && legend==1 && panel_w>=232 ? (
+      ad_input_color(1);ad_caption_key(right-112,baseline,"Input",0);
+      ad_ui_output(1);ad_caption_key(right-54,baseline,"Output",0);
+      title_end=right-118;
+    );
+    expanded && legend==2 && panel_w>=265 ? (
+      inversion_width=panel_w>=320?108:60;
+      ad_ui_gain(1);ad_caption_key(right-inversion_width-51,baseline,"Gain",0);
+      ad_ui_inversion();ad_caption_key(right-inversion_width,baseline,
+        panel_w>=320?"Inverted polarity":"Inverted",1);
+      title_end=right-inversion_width-58;
+    );
+    expanded && legend==3 && panel_w>=152 ? (
+      panel_w>=338 ? (
+        ad_input_color(1);ad_caption_key(right-208,baseline,"X Input",0);
+        ad_ui_shaped(1);ad_caption_key(right-143,baseline,"S Shaped",0);
+        ad_ui_output(1);ad_caption_key(right-69,baseline,"Y Output",0);
+        title_end=right-213;
+      ) : (
+        ad_input_color(1);ad_caption_key(right-91,baseline,"X",0);
+        ad_ui_shaped(1);ad_caption_key(right-60,baseline,"S",0);
+        ad_ui_output(1);ad_caption_key(right-29,baseline,"Y",0);
+        title_end=right-96;
+      );
+    );
+    ad_ui_text();gfx_x=panel_x+(interactive>=0?22:10);gfx_y=panel_y;
+    header>=22 ? ad_ui_fit_font(text,14,title_end-gfx_x,header-2);
+    gfx_drawstr(text,4,title_end,panel_y+header);
+    ad_ui_body_font();
+);
+function ad_time_grid(labels)
+instance(x y w h xlo) local(i ticks value xx) (
+  ticks=max(2,min(8,floor(w/105)));i=0;
+  loop(ticks+1,
+    value=xlo*(1-i/ticks);xx=x+w*i/ticks;
+    ad_ui_grid();gfx_line(xx,y,xx,y+h);
+    labels ? (
+      ad_ui_muted();gfx_x=max(x,min(x+w-23,xx-12));gfx_y=y+h+4;
+      i==ticks?gfx_drawstr("Now"):gfx_printf("%.2gs",value);
+    );i+=1;
+  );
+);
+function ad_axis_tick(value label_value major)
+instance(x y w h ylo yhi) local(yy) (
+  value>=ylo && value<=yhi ? (
+    yy=this.ad_plot_y(value);
+    major?gfx_set(0.48,0.50,0.51,0.85):ad_ui_grid();
+    gfx_line(x,yy,x+w,yy);
+    major?gfx_line(x,yy+1,x+w,yy+1);
+    h>=32 ? (
+      ad_ui_muted();gfx_x=x-33;gfx_y=max(y,min(y+h-12,yy-6));
+      label_value===0?gfx_drawstr("0"):gfx_printf("%+.3g",label_value);
+    );
+  );
+);
+function ad_signal_axis(mode amplitude floor_db ceiling_db)
+instance(ylo yhi) local(i value) (
+  ylo=mode==0?-amplitude:mode==1?0:floor_db;
+  yhi=mode<2?amplitude:ceiling_db;
+  i=0;loop(5,value=ylo+(yhi-ylo)*i/4;this.ad_axis_tick(value,value,value===0);i+=1;);
+  mode==2?this.ad_axis_tick(0,0,1);
+);
+function ad_signed_axis(range hybrid)
+instance(ylo yhi gain_hybrid gain_range x y w h)
+local(i actual coordinate near_reference distance yy previous_tick) (
+  gain_hybrid=hybrid;gain_range=range;
+  yhi=ad_signed_transform(range,hybrid);ylo=-yhi;
+  ad_ui_inversion();yy=this.ad_plot_y(0);gfx_rect(x,yy,w,y+h-yy);
+  i=0;previous_tick=-10000;
+  loop(13,
+    actual=i<6?pow(2,4-i):i==6?0:-pow(2,i-8);
+    coordinate=ad_signed_transform(actual,hybrid);yy=this.ad_plot_y(coordinate);
+    near_reference=actual===0 || abs(actual)===1;
+    distance=min(abs(yy-this.ad_plot_y(0)),min(abs(yy-this.ad_plot_y(1)),abs(yy-this.ad_plot_y(-1))));
+    !near_reference && distance>=17 && yy-previous_tick>=16 && coordinate>=ylo && coordinate<=yhi ? (
+      this.ad_axis_tick(coordinate,actual,0);previous_tick=yy;
+    );
+    i+=1;
+  );
+  this.ad_axis_tick(-1,-1,1);this.ad_axis_tick(0,0,1);this.ad_axis_tick(1,1,1);
+);
+function ad_overflow_mark(xx above) instance(y h clipped) local(yy) (
+  clipped=1;yy=above?y:y+h;
+  ad_ui_warning();gfx_line(xx-2,yy,xx+2,yy);
+  gfx_line(xx-2,yy,xx,yy+(above?3:-3));gfx_line(xx+2,yy,xx,yy+(above?3:-3));
+);
+function ad_signal_trace(buckets count bucket_stride channel mode color floor_db)
+instance(x y w h ylo yhi) local(i row lo hi peak xx yy previous_x previous_y valid above below) (
+  i=0;valid=0;
+  loop(count,
+    row=buckets+i*bucket_stride;
+    row[0]>0 ? (
+      lo=row[1+channel*2];hi=row[2+channel*2];xx=x+w*i/max(1,count-1);
+      color==0?ad_input_color(0.60):ad_ui_output(0.90);
+      mode==0 ? (
+        gfx_line(xx,this.ad_plot_y(max(ylo,min(yhi,lo))),xx,this.ad_plot_y(max(ylo,min(yhi,hi))));
+        color==0?(
+          gfx_line(xx-0.7,this.ad_plot_y(max(ylo,min(yhi,lo))),xx-0.7,this.ad_plot_y(max(ylo,min(yhi,hi))));
+          gfx_line(xx+0.7,this.ad_plot_y(max(ylo,min(yhi,lo))),xx+0.7,this.ad_plot_y(max(ylo,min(yhi,hi))));
+        );
+        above=hi>yhi;below=lo<ylo;
+      ) : (
+        peak=ad_signal_level(lo,hi,mode,floor_db);yy=this.ad_plot_y(max(ylo,min(yhi,peak)));
+        color==0?ad_input_color(0.18):ad_ui_output(0.22);
+        gfx_line(xx,this.ad_plot_y(ylo),xx,yy);
+        color==0?ad_input_color(0.85):ad_ui_output(1);
+        valid?gfx_line(previous_x,previous_y,xx,yy);
+        previous_x=xx;previous_y=yy;above=peak>yhi;below=0;
+      );
+      above?this.ad_overflow_mark(xx,1);below?this.ad_overflow_mark(xx,0);
+      valid=1;
+    );i+=1;
+  );
+);
+function ad_signed_trace_alpha(buckets count bucket_stride channel prominence centered held)
+instance(x y w h ylo yhi gain_hybrid gain_range)
+local(i row lo hi last xx yy previous_x previous_y valid) (
+  i=0;valid=0;
+  loop(count,
+    row=buckets+i*bucket_stride;
+    row[0]>0 ? (
+      lo=row[1+channel*2];hi=row[2+channel*2];last=row[bucket_stride-1];
+      xx=x+w*(centered?(i+0.5)/count:i/max(1,count-1));
+      held?ad_ui_reference(0.26*prominence):ad_ui_gain(0.26*prominence);
+      gfx_line(xx,this.ad_plot_y(max(ylo,min(yhi,ad_signed_transform(lo,gain_hybrid)))),
+        xx,this.ad_plot_y(max(ylo,min(yhi,ad_signed_transform(hi,gain_hybrid)))));
+      yy=this.ad_plot_y(max(ylo,min(yhi,ad_signed_transform(last,gain_hybrid))));
+      held?ad_ui_reference(prominence):ad_ui_gain(prominence);
+      valid?gfx_line(previous_x,previous_y,xx,yy);
+      gfx_rect(xx,yy,1,1);
+      lo< -gain_range?this.ad_overflow_mark(xx,0);hi>gain_range?this.ad_overflow_mark(xx,1);
+      previous_x=xx;previous_y=yy;valid=1;
+    );i+=1;
+  );
+);
+function ad_signed_trace(buckets count bucket_stride channel) (
+  this.ad_signed_trace_alpha(buckets,count,bucket_stride,channel,1,0,0);
+);
+
+// Preview data uses uniform time buckets with a separate excitation last value.
+function ad_preview_merge_pair(row bucket) (
+  bucket[0] ? (
+    bucket[1]=min(bucket[1],row[1]);bucket[2]=max(bucket[2],row[2]);
+    bucket[3]=min(bucket[3],row[3]);bucket[4]=max(bucket[4],row[4]);
+  ) : (
+    bucket[0]=1;bucket[1]=row[1];bucket[2]=row[2];
+    bucket[3]=row[3];bucket[4]=row[4];
+  );
+  bucket[5]=row[5];bucket[6]=row[6];
+);
+function ad_preview_reduce(source bins destination count)
+local(i row bucket) (
+  memset(destination,0,count*7);i=0;
+  loop(bins,
+    row=source+i*7;
+    bucket=destination+floor(i*count/bins)*7;
+    ad_preview_merge_pair(row,bucket);i+=1;
+  );
+);
+function ad_preview_excitation(buckets count amplitude prominence)
+instance(x y w h)
+local(i row xx yy low_y high_y bottom previous_x previous_y) (
+  i=0;bottom=y+h-1;ad_ui_grid();
+  gfx_line(x,bottom,x+w,bottom);
+  loop(count,
+    row=buckets+i*7;xx=x+w*(i+0.5)/count;
+    yy=bottom-(h-2)*row[5]/amplitude;
+    low_y=bottom-(h-2)*row[1]/amplitude;high_y=bottom-(h-2)*row[2]/amplitude;
+    // Keep subpixel peaks visible even when the last sample is already silent.
+    row[2]>0 ? (
+      ad_ui_output(0.14*prominence);gfx_line(xx,bottom,xx,high_y);
+      ad_ui_output(0.55*prominence);gfx_line(xx,low_y,xx,high_y);
+    );
+    ad_ui_output(prominence);
+    i>0?gfx_line(previous_x,previous_y,xx,yy);
+    previous_x=xx;previous_y=yy;i+=1;
+  );
+);
+function ad_preview_grid(duration phrase labels)
+instance(x y w h xlo xhi grid_step)
+local(i xx beat ticks) (
+  xlo=0;xhi=duration;
+  ticks=max(2,min(8,floor(w/46)));
+  grid_step=pow(2,ceil(log(max(1,phrase/ticks))/log(2)));
+  gfx_set(0.72,0.74,0.74,0.055);
+  gfx_rect(x,y,w/phrase,h);gfx_rect(x+w*(1-1/phrase),y,w/phrase,h);
+  i=0;
+  loop(ceil(phrase/grid_step),
+    beat=i*grid_step;xx=x+w*beat/phrase;
+    ad_ui_grid();
+    gfx_line(xx,y,xx,y+h);
+    labels && xx<x+w-44 ? (
+      ad_ui_muted();gfx_x=xx-2;gfx_y=y+h+4;gfx_printf("%d",beat);
+    );
+    i+=1;
+  );
+  gfx_set(0.53,0.55,0.54,0.85);
+  xx=x+w/phrase;gfx_line(xx,y,xx,y+h);
+  xx=x+w*(1-1/phrase);gfx_line(xx,y,xx,y+h);
+  labels ? (
+    ad_ui_muted();gfx_x=x+w-42;gfx_y=y+h+4;gfx_printf("%.3g qn",phrase);
+  );
+);

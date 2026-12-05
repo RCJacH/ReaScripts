@@ -1,0 +1,6 @@
+// MIT; Copyright (c) 2026 RCJacH. Instance-local monotonic allocator.
+@init
+function ad_memory_init(first) instance(next) (next=first;);
+function ad_memory_alloc(size) instance(next) local(ptr) (
+  ptr=next;next+=size;memset(ptr,0,size);ptr;
+);

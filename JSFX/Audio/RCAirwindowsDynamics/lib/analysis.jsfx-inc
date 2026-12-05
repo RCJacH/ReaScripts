@@ -1,0 +1,83 @@
+// MIT; Copyright (c) 2026 RCJacH. Algorithm-independent analysis utilities.
+@init
+// Divisions in quarter notes: triplet / straight / dotted for each base.
+// Final two values are explicitly fixed 4- and 8-quarter equivalents.
+function ad_division_quarters(index) local(group variant base) (
+  index<18 ? (
+    group=floor(index/3);variant=index%3;base=pow(2,group)/16;
+    base*(variant==0?2/3:variant==1?1:1.5);
+  ) : index==18?4:8;
+);
+function ad_nominal_ms(index bpm) (60000/max(1,bpm)*ad_division_quarters(index););
+function ad_stimulus(t duration shape) local(phase) (
+  phase=t/duration*6;phase-=floor(phase);
+  shape==0 ? (t<duration*0.15?0:t<duration*0.55?0.8:0) :
+  shape==1 ? (t>=duration*0.15 && t<duration*0.2?0.8:0) :
+  shape==2 ? (phase<0.25?0.8:0) :
+  0.4+0.4*sin(2*$pi*4*t/duration);
+);
+
+function ad_preview_envelope(shape t interval length peak)
+local(phase position) (
+  // Zero interval plays once. A repeat starts a fresh copy of the same shape.
+  position=interval>0?t-floor(t/interval)*interval:t;
+  phase=max(0,position/length);
+  phase>=1 ? 0 :
+    shape<=2 ? peak :
+    shape==3 ? peak*exp(-6.907755278982137*phase) :
+    shape==4 ? peak*0.5*(1-cos(2*$pi*phase)) :
+    shape==5 ? peak*phase :
+    shape==6 ? peak*(1-abs(2*phase-1)) : peak*(1-phase);
+);
+function ad_preview_shape_name(shape) (
+  shape<=2?"Pulse":shape==5?"Saw (rising)":shape==7?"Reverse Saw (falling)":
+  shape==6?"Triangle":shape==4?"Sine":"Exponential Decay";
+);
+function ad_preview_carrier(envelope t hz) (envelope*sin(2*$pi*hz*t););
+
+function ad_preview_repeat_interval(mode interval_ms division bpm) (
+  mode==2?0:mode==1?ad_division_quarters(division)*60/bpm:interval_ms*0.001;
+);
+function ad_preview_event_length(interval phrase bpm percent) (
+  (interval>0?interval:(phrase-2)*60/bpm)*percent*0.01;
+);
+function ad_preview_event_end(onset gate_end interval length fs) (
+  interval>0?gate_end:min(gate_end,onset+ceil(length*fs));
+);
+function ad_preview_last_event_end(onset ending interval length fs) local(last_start) (
+  // Find the last hit and account for repeats clipped by the phrase boundary.
+  last_start=interval>0?floor(max(0,ending-onset-1)/(interval*fs))*interval*fs:0;
+  min(ending,onset+ceil(last_start+length*fs));
+);
+
+// Each row stores a validity flag and two min/max/last channels.
+function ad_preview_record_pair(row excitation response) (
+  row[0] ? (
+    row[1]=min(row[1],excitation);row[2]=max(row[2],excitation);
+    row[3]=min(row[3],response);row[4]=max(row[4],response);
+  ) : (
+    row[0]=1;row[1]=row[2]=excitation;row[3]=row[4]=response;
+  );
+  row[5]=excitation;row[6]=response;
+);
+function ad_preview_record(address index count bins excitation response) (
+  ad_preview_record_pair(address+floor(index*bins/count)*7,excitation,response);
+);
+function ad_preview_measure_reset()
+instance(minimum maximum deviation peak_gain peak_index inverted last_outside) (
+  minimum=1000000;maximum=-1000000;deviation=-1;
+  peak_gain=1;peak_index=inverted=0;last_outside=-1;
+);
+function ad_preview_measure(response index onset event_end reference)
+instance(minimum maximum deviation peak_gain peak_index inverted last_outside)
+local(distance) (
+  minimum=min(minimum,response);maximum=max(maximum,response);
+  distance=abs(response-1);
+  index>=onset && distance>deviation ? (deviation=distance;peak_gain=response;peak_index=index;);
+  inverted+=response<0;
+  index>=event_end && abs(response-reference)>0.01 ? last_outside=index;
+);
+function ad_preview_recovery(samples event_end)
+instance(last_outside) (
+  event_end>=samples || last_outside>=samples-1 ? -1 : max(0,last_outside+1-event_end);
+);
