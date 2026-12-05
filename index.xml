@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" commit="5ce481b6d16f87d073ac0bc14386d4619bd6449b" name="RCJacH Scripts">
+<index version="1" commit="35024d22cb2f08cf1e29ce9dcec800a457220be3" name="RCJacH Scripts">
   <category name="Audio Editing/Adaptive Voice Stretch">
     <reapack name="RCJacH_Adaptive Voice Stretch.lua" type="script" desc="Adaptive Voice Stretch">
       <metadata>
@@ -333,6 +333,39 @@ Potential Addition:
  * Fixed sustain.
  * Renamed to RCNoiseBuzz since the update broke backward compatibility.]]></changelog>
         <source>https://github.com/RCJacH/ReaScripts/raw/816dd1874831b2dc6b0ded3a6e6edf670973d0ed/JSFX/Audio/RCNoiseBuzz.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="JSFX/Audio/RCAirwindowsDynamics">
+    <reapack name="RC Airwindows Dynamics.jsfx" type="effect" desc="RC Airwindows Dynamics">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Independent Airwindows dynamics effects with native REAPER controls and visualization-only graphics. Includes RC SurgeTide and RC Pyewacket in Original and Extended modes. Airwindows code retains its MIT license and attribution.\par}
+}
+]]></description>
+      </metadata>
+      <version name="0.1.0" author="RCJacH; Airwindows / Chris Johnson" time="2026-12-05T09:40:56Z">
+        <source type="effect" file="RC SurgeTide.jsfx">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/RC%20SurgeTide.jsfx</source>
+        <source type="effect" file="RC Pyewacket.jsfx">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/RC%20Pyewacket.jsfx</source>
+        <source type="effect" file="dsp/Pyewacket.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/dsp/Pyewacket.jsfx-inc</source>
+        <source type="effect" file="dsp/SurgeTide.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/dsp/SurgeTide.jsfx-inc</source>
+        <source type="effect" file="dsp/preview.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/dsp/preview.jsfx-inc</source>
+        <source type="effect" file="dsp/pyewacket-preview.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/dsp/pyewacket-preview.jsfx-inc</source>
+        <source type="effect" file="lib/analysis.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/analysis.jsfx-inc</source>
+        <source type="effect" file="lib/display-controls.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/display-controls.jsfx-inc</source>
+        <source type="effect" file="lib/display-fields.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/display-fields.jsfx-inc</source>
+        <source type="effect" file="lib/effective-gain.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/effective-gain.jsfx-inc</source>
+        <source type="effect" file="lib/filters.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/filters.jsfx-inc</source>
+        <source type="effect" file="lib/graph.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/graph.jsfx-inc</source>
+        <source type="effect" file="lib/memory.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/memory.jsfx-inc</source>
+        <source type="effect" file="lib/metering.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/metering.jsfx-inc</source>
+        <source type="effect" file="lib/pyewacket-display-controls.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/pyewacket-display-controls.jsfx-inc</source>
+        <source type="effect" file="lib/pyewacket-fold-map.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/pyewacket-fold-map.jsfx-inc</source>
+        <source type="effect" file="lib/telemetry.jsfx-inc">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/lib/telemetry.jsfx-inc</source>
+        <source type="effect" file="LICENSE">https://github.com/RCJacH/ReaScripts/raw/35024d22cb2f08cf1e29ce9dcec800a457220be3/JSFX/Audio/RCAirwindowsDynamics/LICENSE</source>
       </version>
     </reapack>
   </category>
